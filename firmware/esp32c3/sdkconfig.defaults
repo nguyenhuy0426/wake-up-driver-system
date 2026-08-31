@@ -1,0 +1,2 @@
+CONFIG_IDF_TARGET="esp32c3"
+# TWAI (esp_driver_twai) is enabled by default on ESP32-C3; nothing else needed.
