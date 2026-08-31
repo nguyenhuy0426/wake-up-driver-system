@@ -22,3 +22,5 @@ firmware/esp32c3/build/
 firmware/esp32c3/sdkconfig
 # kaggle
 kaggle.json
+# python packaging artifacts
+*.egg-info/
