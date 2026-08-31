@@ -66,6 +66,28 @@ static IRAM_ATTR bool can_state_change_cb(twai_node_handle_t handle,
     return false;
 }
 
+// Registers the RX/error callbacks and the extended-ID acceptance filter.
+// The HAL shifts the full 29-bit ID/mask into hardware layout itself (v6 API).
+static esp_err_t can_rx_configure(twai_node_handle_t node, QueueHandle_t queue)
+{
+    twai_mask_filter_config_t filter_cfg = {
+        .id = DMS_CAN_ID,
+        .mask = TWAI_EXT_ID_MASK,
+        .is_ext = true,
+    };
+    esp_err_t err = twai_node_config_mask_filter(node, 0, &filter_cfg);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    twai_event_callbacks_t cbs = {
+        .on_rx_done = can_rx_done_cb,
+        .on_error = can_error_cb,
+        .on_state_change = can_state_change_cb,
+    };
+    return twai_node_register_event_callbacks(node, &cbs, queue);
+}
+
 esp_err_t can_rx_init(gpio_num_t tx_gpio, gpio_num_t rx_gpio, QueueHandle_t *out_queue)
 {
     if (s_node != NULL || out_queue == NULL) {
@@ -92,24 +114,7 @@ esp_err_t can_rx_init(gpio_num_t tx_gpio, gpio_num_t rx_gpio, QueueHandle_t *out
         goto fail;
     }
 
-    // Extended-ID acceptance filter: all 29 bits must match.
-    // The HAL shifts the full ID/mask into hardware layout itself (v6 API).
-    twai_mask_filter_config_t filter_cfg = {
-        .id = DMS_CAN_ID,
-        .mask = TWAI_EXT_ID_MASK,
-        .is_ext = true,
-    };
-    err = twai_node_config_mask_filter(s_node, 0, &filter_cfg);
-    if (err != ESP_OK) {
-        goto fail;
-    }
-
-    twai_event_callbacks_t cbs = {
-        .on_rx_done = can_rx_done_cb,
-        .on_error = can_error_cb,
-        .on_state_change = can_state_change_cb,
-    };
-    err = twai_node_register_event_callbacks(s_node, &cbs, queue);
+    err = can_rx_configure(s_node, queue);
     if (err != ESP_OK) {
         goto fail;
     }
