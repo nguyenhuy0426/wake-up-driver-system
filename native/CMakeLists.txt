@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.22)
+project(dmsd CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+include(FetchContent)
+FetchContent_Declare(googletest
+  GIT_REPOSITORY https://github.com/google/googletest.git GIT_TAG v1.15.2)
+FetchContent_MakeAvailable(googletest)
+enable_testing()
+add_library(dms_core INTERFACE)          # nguồn được thêm dần ở các task sau
+target_include_directories(dms_core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+add_executable(dms_tests tests/test_placeholder.cpp)
+target_link_libraries(dms_tests PRIVATE dms_core GTest::gtest_main)
+include(GoogleTest)
+gtest_discover_tests(dms_tests)
