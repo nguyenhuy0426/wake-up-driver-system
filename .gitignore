@@ -29,3 +29,6 @@ firmware/esp32c3/sdkconfig
 kaggle.json
 # python packaging artifacts
 *.egg-info/
+# editor / agent config cục bộ (đường dẫn chỉ đúng trên máy này)
+.vscode/
+.kilo/
