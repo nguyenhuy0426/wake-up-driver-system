@@ -12,9 +12,14 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
-# data — KHÔNG commit dataset
-data/
-datasets/
+# data — KHÔNG commit dataset.
+# Neo vào gốc repo: một pattern trần như `datasets/` khớp MỌI thư mục cùng
+# tên ở mọi độ sâu, và nó đã âm thầm nuốt mất package nguồn
+# ml/src/dms_ml/datasets/ — manifest.py và mrl_eye.py chưa từng vào git.
+/data/
+/datasets/
+ml/data/
+ml/datasets/
 *.zip
 *.tar.gz
 # esp-idf
