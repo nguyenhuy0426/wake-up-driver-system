@@ -1,5 +1,6 @@
 // native/include/dms/engine.h
 #pragma once
+#include <cstddef>
 #include <memory>
 #include <string>
 #include "dms/interfaces.h"
@@ -23,8 +24,13 @@ class TfliteEngine : public IInferenceEngine {
   bool Load(const std::string& model_path, int num_threads) override;
   bool Invoke(const float* in, size_t in_len, float* out, size_t out_len) override;
  private:
+  // Huỷ interpreter rồi mới tới delegate, và đưa object về trạng thái chưa load.
+  void Release();
   std::unique_ptr<tflite::FlatBufferModel> model_;
   std::unique_ptr<tflite::Interpreter> interpreter_;
   TfLiteDelegate* delegate_ = nullptr;
+  // Số phần tử float của tensor vào/ra, đọc từ model lúc Load.
+  size_t in_elems_ = 0;
+  size_t out_elems_ = 0;
 };
 }  // namespace dms

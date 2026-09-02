@@ -91,3 +91,76 @@ TEST(Fsm, RecoversFromFaultWhenFaceReturns) {
   s.face_found = true;
   EXPECT_NE(fsm.Step(s, 4'000'000), DriverState::kFault);
 }
+
+TEST(Fsm, DoesNotDeescalateWhileSignalHoversInsideHysteresisBand) {
+  // deescalate_ratio = 0.70 nghĩa là: rời WARNING chỉ khi PERCLOS nguội
+  // xuống dưới 70% ngưỡng vào (0.15 * 0.7 = 0.105). Ở 0.12 tín hiệu vẫn
+  // nóng, nên dù đã quá 3s vẫn KHÔNG được hạ cấp — nếu không trạng thái sẽ
+  // nhấp nháy quanh ngưỡng.
+  dms::DrowsinessFsm fsm;
+  Signals s = Calm();
+  fsm.Step(s, 0);
+  s.perclos = 0.20f;
+  ASSERT_EQ(fsm.Step(s, 1'000'000), DriverState::kWarning);
+  s.perclos = 0.12f;  // < 0.15 nhưng vẫn > 0.105
+  fsm.Step(s, 1'500'000);
+  EXPECT_EQ(fsm.Step(s, 10'000'000), DriverState::kWarning);
+}
+
+TEST(Fsm, DeescalatesOnceSignalCoolsBelowHysteresisBand) {
+  dms::DrowsinessFsm fsm;
+  Signals s = Calm();
+  fsm.Step(s, 0);
+  s.perclos = 0.20f;
+  ASSERT_EQ(fsm.Step(s, 1'000'000), DriverState::kWarning);
+  s.perclos = 0.10f;  // dưới dải 0.105
+  fsm.Step(s, 1'500'000);
+  EXPECT_EQ(fsm.Step(s, 5'000'000), DriverState::kAttention);
+}
+
+TEST(Fsm, LosingCalibrationMidDriveIsAFaultNotASilentReset) {
+  // Warm-up im lặng chỉ hợp lệ TRƯỚC khi hệ thống từng chạy được. Mất
+  // calibration giữa đường là hỏng giám sát, phải báo FAULT — không được
+  // tắt còi đang kêu rồi im lặng.
+  dms::DrowsinessFsm fsm;
+  Signals s = Calm();
+  fsm.Step(s, 0);
+  s.perclos = 0.35f;
+  ASSERT_EQ(fsm.Step(s, 1'000'000), DriverState::kCritical);
+  s.calibrated = false;
+  EXPECT_EQ(fsm.Step(s, 2'000'000), DriverState::kFault);
+}
+
+TEST(Fsm, YawnTimerRestartsAfterFaceLoss) {
+  // Mốc onset ngáp phải bị xoá khi mất mặt; nếu không, khuôn mặt quay lại
+  // với miệng đang mở sẽ bị tính là ngáp dài dựa trên mốc onset cũ.
+  dms::DrowsinessFsm fsm;
+  Signals s = Calm();
+  fsm.Step(s, 0);
+  s.mar = 0.7f;
+  fsm.Step(s, 100'000);  // onset ngáp ghi tại t=0
+  s.face_found = false;
+  fsm.Step(s, 200'000);  // mất mặt ngắn, chưa FAULT
+  s.face_found = true;
+  EXPECT_EQ(fsm.Step(s, 1'300'000), DriverState::kOk)
+      << "1.3s kể từ onset cũ, nhưng chỉ 1.1s kể từ khi mặt quay lại";
+}
+
+TEST(Fsm, CooldownDoesNotAccrueWhileTheFaceIsMissing) {
+  // Thời gian không quan sát được không phải bằng chứng tài xế đã tỉnh,
+  // nên không được tính vào 3s "nguội".
+  dms::Thresholds t;
+  t.face_lost_fault_s = 60.0f;  // tách biến này ra khỏi phép thử
+  dms::DrowsinessFsm fsm(t);
+  Signals s = Calm();
+  fsm.Step(s, 0);
+  s.perclos = 0.35f;
+  ASSERT_EQ(fsm.Step(s, 1'000'000), DriverState::kCritical);
+  s.perclos = 0.0f;
+  fsm.Step(s, 1'100'000);  // bắt đầu đếm nguội
+  s.face_found = false;
+  fsm.Step(s, 1'200'000);
+  s.face_found = true;
+  EXPECT_EQ(fsm.Step(s, 5'000'000), DriverState::kCritical)
+      << "0s quan sát được kể từ khi mặt quay lại, chưa đủ 3s";
+}

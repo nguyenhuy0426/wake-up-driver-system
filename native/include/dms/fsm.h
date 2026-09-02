@@ -18,12 +18,18 @@ class DrowsinessFsm {
   DriverState Step(const Signals& s, int64_t ts_us);
   DriverState state() const { return state_; }
  private:
-  DriverState RawSeverity(const Signals& s, int64_t ts_us, int64_t prev_ts_us);
+  // Mức nghiêm trọng theo tín hiệu hiện tại với mọi ngưỡng nhân `scale`.
+  // scale = 1.0 để leo thang; scale = deescalate_ratio để hỏi "đã nguội chưa".
+  DriverState Severity(const Signals& s, float mar_held_s, float scale) const;
+  // Cập nhật mốc onset ngáp, trả về số giây MAR đã liên tục ở mức cao.
+  float UpdateYawnHold(const Signals& s, int64_t ts_us, int64_t prev_ts_us);
   Thresholds t_;
   DriverState state_ = DriverState::kCalibrating;
   int64_t prev_ts_us_ = -1;
   int64_t face_lost_since_us_ = -1;
   int64_t mar_high_since_us_ = -1;
   int64_t cooldown_since_us_ = -1;
+  // Phân biệt warm-up lúc khởi động với mất calibration giữa đường.
+  bool ever_calibrated_ = false;
 };
 }  // namespace dms

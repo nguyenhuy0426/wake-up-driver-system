@@ -13,64 +13,85 @@ inline int Rank(DriverState s) {
 }
 }  // namespace
 
-// Mức nghiêm trọng thô từ tín hiệu hiện tại, chưa áp hysteresis.
-DriverState DrowsinessFsm::RawSeverity(const Signals& s, int64_t ts_us, int64_t prev_ts_us) {
+// Ngáp chỉ tính khi MAR cao KÉO DÀI, để loại nói chuyện và cười (H8).
+// Mốc onset là timestamp frame trước: miệng mở chỉ được thấy trễ một frame.
+float DrowsinessFsm::UpdateYawnHold(const Signals& s, int64_t ts_us, int64_t prev_ts_us) {
+  if (s.mar < t_.mar_yawn) {
+    mar_high_since_us_ = -1;
+    return 0.0f;
+  }
+  if (mar_high_since_us_ < 0)
+    mar_high_since_us_ = (prev_ts_us >= 0) ? prev_ts_us : ts_us;
+  return (ts_us - mar_high_since_us_) / 1e6f;
+}
+
+// `k` nhân vào MỌI ngưỡng. k = 1.0 là ngưỡng vào; k = deescalate_ratio (0.70)
+// hạ ngưỡng xuống thành dải giữ, nên tín hiệu lửng lơ quanh mốc vào vẫn bị
+// coi là còn nóng và không hạ cấp được.
+DriverState DrowsinessFsm::Severity(const Signals& s, float mar_held_s, float k) const {
   DriverState worst = DriverState::kOk;
   auto raise = [&worst](DriverState c) {
     if (Rank(c) > Rank(worst)) worst = c;
   };
   // Đường 1: PERCLOS tích luỹ
-  if (s.perclos >= t_.perclos_critical)       raise(DriverState::kCritical);
-  else if (s.perclos >= t_.perclos_warning)   raise(DriverState::kWarning);
-  else if (s.perclos >= t_.perclos_attention) raise(DriverState::kAttention);
+  if (s.perclos >= t_.perclos_critical * k)       raise(DriverState::kCritical);
+  else if (s.perclos >= t_.perclos_warning * k)   raise(DriverState::kWarning);
+  else if (s.perclos >= t_.perclos_attention * k) raise(DriverState::kAttention);
   // Đường 2: nhắm mắt liên tục — nhanh hơn PERCLOS nhiều (H7)
-  if (s.longest_closure_s >= t_.closure_critical_s)     raise(DriverState::kCritical);
-  else if (s.longest_closure_s >= t_.closure_warning_s) raise(DriverState::kWarning);
-  // Đường 3: ngáp, yêu cầu MAR cao KÉO DÀI để loại nói chuyện (H8)
-  if (s.mar >= t_.mar_yawn) {
-    if (mar_high_since_us_ < 0)
-      mar_high_since_us_ = (prev_ts_us >= 0) ? prev_ts_us : ts_us;
-    const float held_s = (ts_us - mar_high_since_us_) / 1e6f;
-    if (held_s >= t_.mar_min_duration_s) raise(DriverState::kAttention);
-  } else {
-    mar_high_since_us_ = -1;
-  }
+  if (s.longest_closure_s >= t_.closure_critical_s * k)     raise(DriverState::kCritical);
+  else if (s.longest_closure_s >= t_.closure_warning_s * k) raise(DriverState::kWarning);
+  // Đường 3: ngáp
+  if (s.mar >= t_.mar_yawn * k && mar_held_s >= t_.mar_min_duration_s * k)
+    raise(DriverState::kAttention);
   // Đường 4: tư thế đầu
-  if (s.pitch_deg > t_.pitch_down_deg || std::abs(s.yaw_deg) > t_.yaw_off_deg)
+  if (s.pitch_deg > t_.pitch_down_deg * k || std::abs(s.yaw_deg) > t_.yaw_off_deg * k)
     raise(DriverState::kAttention);
   return worst;
 }
 
 DriverState DrowsinessFsm::Step(const Signals& s, int64_t ts_us) {
-  // Mọi điều kiện (mất mặt, miệng mở) chỉ được phát hiện trễ một frame,
-  // nên thời điểm onset mốc là timestamp của frame trước — frame gần nhất
-  // mà ta biết chắc trạng thái cũ.
   const int64_t prev_ts_us = prev_ts_us_;
   prev_ts_us_ = ts_us;
 
-  if (!s.calibrated) { state_ = DriverState::kCalibrating; return state_; }
+  if (!s.calibrated) {
+    // Chưa từng chạy được: warm-up im lặng, đúng như thiết kế. Nhưng mất
+    // calibration GIỮA ĐƯỜNG là hỏng giám sát — không được im lặng tắt còi
+    // đang kêu, phải báo FAULT.
+    state_ = ever_calibrated_ ? DriverState::kFault : DriverState::kCalibrating;
+    return state_;
+  }
+  ever_calibrated_ = true;
 
   // FAULT khi mất mặt quá lâu; mất ngắn thì giữ nguyên trạng thái cũ.
   if (!s.face_found) {
+    // Thời gian mù không sinh ra bằng chứng nào, nên mọi bộ đếm dựa trên
+    // quan sát liên tục (onset ngáp, đồng hồ nguội) phải dừng lại.
+    mar_high_since_us_ = -1;
+    cooldown_since_us_ = -1;
     if (face_lost_since_us_ < 0)
       face_lost_since_us_ = (prev_ts_us >= 0) ? prev_ts_us : ts_us;
-    if ((ts_us - face_lost_since_us_) / 1e6f >= t_.face_lost_fault_s) {
+    if ((ts_us - face_lost_since_us_) / 1e6f >= t_.face_lost_fault_s)
       state_ = DriverState::kFault;
-      return state_;
-    }
     return state_;
   }
   face_lost_since_us_ = -1;
   if (state_ == DriverState::kFault || state_ == DriverState::kCalibrating)
     state_ = DriverState::kOk;
 
-  const DriverState raw = RawSeverity(s, ts_us, prev_ts_us);
+  const float mar_held_s = UpdateYawnHold(s, ts_us, prev_ts_us);
+  const DriverState raw = Severity(s, mar_held_s, 1.0f);
   if (Rank(raw) >= Rank(state_)) {         // leo thang: lập tức
     state_ = raw;
     cooldown_since_us_ = -1;
     return state_;
   }
-  // Hạ cấp: tín hiệu phải nguội và GIỮ đủ lâu — nếu không sẽ nhấp nháy (H8).
+  // Hạ cấp cần HAI điều kiện (H8): tín hiệu phải nguội xuống DƯỚI dải
+  // hysteresis, rồi giữ nguội đủ deescalate_hold_s. Thiếu điều kiện đầu thì
+  // tín hiệu dao động sát ngưỡng sẽ làm trạng thái nhấp nháy.
+  if (Rank(Severity(s, mar_held_s, t_.deescalate_ratio)) >= Rank(state_)) {
+    cooldown_since_us_ = -1;
+    return state_;
+  }
   if (cooldown_since_us_ < 0) cooldown_since_us_ = ts_us;
   if ((ts_us - cooldown_since_us_) / 1e6f >= t_.deescalate_hold_s) {
     state_ = raw;

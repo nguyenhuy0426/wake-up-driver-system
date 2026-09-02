@@ -14,26 +14,57 @@
 
 namespace dms {
 
-TfliteEngine::~TfliteEngine() {
-  interpreter_.reset();                       // interpreter phải chết TRƯỚC delegate
-  if (delegate_) TfLiteXNNPackDelegateDelete(delegate_);
+TfliteEngine::~TfliteEngine() { Release(); }
+
+// Thứ tự bắt buộc (M8): interpreter phải chết TRƯỚC delegate, vì nó còn giữ
+// con trỏ vào delegate. Đảo lại là use-after-free.
+void TfliteEngine::Release() {
+  interpreter_.reset();
+  if (delegate_) {
+    TfLiteXNNPackDelegateDelete(delegate_);
+    delegate_ = nullptr;
+  }
+  model_.reset();
+  in_elems_ = 0;   // reload hỏng không được để lại kích thước cũ
+  out_elems_ = 0;
 }
 
 bool TfliteEngine::Load(const std::string& path, int num_threads) {
+  // Load lần hai phải dọn lần một, nếu không delegate cũ rò rỉ và interpreter
+  // cũ bị thay thế trong khi vẫn trỏ vào nó.
+  Release();
   model_ = tflite::FlatBufferModel::BuildFromFile(path.c_str());   // mmap, zero-copy
   if (!model_) return false;
   tflite::ops::builtin::BuiltinOpResolver resolver;
-  if (tflite::InterpreterBuilder(*model_, resolver)(&interpreter_) != kTfLiteOk)
+  if (tflite::InterpreterBuilder(*model_, resolver)(&interpreter_) != kTfLiteOk) {
+    Release();
     return false;
+  }
   auto opts = TfLiteXNNPackDelegateOptionsDefault();
   opts.num_threads = num_threads;
   delegate_ = TfLiteXNNPackDelegateCreate(&opts);
-  if (!delegate_ || interpreter_->ModifyGraphWithDelegate(delegate_) != kTfLiteOk)
+  if (!delegate_ || interpreter_->ModifyGraphWithDelegate(delegate_) != kTfLiteOk) {
+    Release();
     return false;
-  return interpreter_->AllocateTensors() == kTfLiteOk;
+  }
+  if (interpreter_->AllocateTensors() != kTfLiteOk) {
+    Release();
+    return false;
+  }
+  // Kích thước tensor được chốt tại đây để Invoke() không phải tin lời gọi.
+  in_elems_ = interpreter_->input_tensor(0)->bytes / sizeof(float);
+  out_elems_ = interpreter_->output_tensor(0)->bytes / sizeof(float);
+  return true;
 }
 
 bool TfliteEngine::Invoke(const float* in, size_t in_len, float* out, size_t out_len) {
+  // Load() có thể chưa chạy hoặc đã thất bại; không có interpreter thì mọi
+  // thứ dưới đây là null deref.
+  if (!interpreter_) return false;
+  // Model bị thay bằng bản có shape khác là chuyện có thật (retrain, OTA).
+  // Không kiểm thì memcpy ghi tràn ra ngoài tensor.
+  if (in == nullptr || out == nullptr) return false;
+  if (in_len != in_elems_ || out_len != out_elems_) return false;
   float* dst = interpreter_->typed_input_tensor<float>(0);
   if (!dst) return false;
   std::memcpy(dst, in, in_len * sizeof(float));      // dst trước, src sau (M8)
