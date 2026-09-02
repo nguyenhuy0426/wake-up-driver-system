@@ -1,0 +1,8 @@
+# aosp/device/dms_config_txt.fragment
+# Khối này được apply-config-txt.sh chèn vào device/brcm/rpi4/boot/config.txt.
+# oscillator PHẢI khớp thạch anh in trên module MCP2515 — xem ADR-0004.
+# Khai 16 MHz cho module 8 MHz cho ra 250 kbps thay vì 500 kbps: can0 vẫn UP,
+# không có lỗi nào, và triệu chứng nhìn y hệt lỗi đấu dây.
+
+# DMS: MCP2515 CAN controller (8 MHz crystal, GPIO25 interrupt)
+dtoverlay=mcp2515-can0,oscillator=8000000,interrupt=25

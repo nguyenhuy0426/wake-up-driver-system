@@ -13,7 +13,7 @@ flowchart LR
         CAM["Camera RGB<br/>640x480 YUV_420_888"]
         DMSD["dmsd — system daemon<br/>/system/bin/dmsd"]
         SOC["RPi4B<br/>4x Cortex-A72"]
-        MCP["MCP2515<br/>CAN controller, 16 MHz XTAL"]
+        MCP["MCP2515<br/>CAN controller, 8 MHz XTAL"]
         TRX1["SN65HVD230<br/>CAN transceiver 3.3 V"]
         CAM --> DMSD
         DMSD --> SOC
@@ -39,9 +39,9 @@ Sự thật phần cứng đã kiểm chứng (handoff mục 2):
 | Hạng mục | Sự thật |
 |---|---|
 | SPI | `CONFIG_SPI_BCM2835=y` — sẵn sàng |
-| Overlay MCP2515 | `device/brcm/rpi4-kernel/overlays/mcp2515-can0.dtbo` đã ship sẵn; `dtoverlay=mcp2515-can0,oscillator=16000000,interrupt=25` |
+| Overlay MCP2515 | `device/brcm/rpi4-kernel/overlays/mcp2515-can0.dtbo` đã ship sẵn; `dtoverlay=mcp2515-can0,oscillator=8000000,interrupt=25` |
 | CAN bus | 500 kbps, twisted pair, termination 120 Ω ở **cả hai đầu** |
-| BOM transceiver | SN65HVD230 (3.3 V) — lưu ý M4: đa số module MCP2515 bán sẵn là 5 V/TJA1050/8 MHz, phải chốt BOM khớp thiết kế |
+| BOM transceiver | TJA1050 trên module MCP2515 phổ biến, **cấp toàn module ở 3,3 V** cho bring-up (GPIO Pi không chịu 5 V). Tách nguồn MCP2515 3,3 V / TJA1050 5 V trước khi thử trên xe — xem [ADR-0004](adr/0004-mcp2515-module-8mhz-tja1050.md) |
 | Nguồn | RPi4 5 V/3 A, tổng rig ≈ 7–8 W |
 
 Kernel: CAN đang **tắt** trong defconfig (`android_rpi4_defconfig:1518` → `# CONFIG_CAN is not set`); phải bật `CONFIG_CAN`, `CONFIG_CAN_RAW`, `CONFIG_CAN_DEV`, `CONFIG_CAN_MCP251X`, `CONFIG_CAN_CALC_BITTIMING` (M9). Build kernel bằng Kleaf: `tools/bazel build //common:rpi4`.
@@ -56,7 +56,7 @@ Copy từ `DMS_Project_Plan.md` §2.2, đã sửa dòng `dmsd` theo QĐ-1 (hando
 |-------|-----------|------------------------------------|
 | Firmware | RPi boot chain (`start4.elf`, `config.txt`) | `config.txt` tại `device/brcm/rpi4/boot/config.txt`; overlays ship trong `device/brcm/rpi4-kernel/overlays/` (kèm `mcp2515-can0.dtbo`) |
 | Kernel | Linux 6.6.116 (`/home/huynn/aosp/kernel/common`, `android_rpi4_defconfig`) | CAN **đang tắt** (dòng 1518); SPI OK (`CONFIG_SPI_BCM2835=y`). Build lại bằng `tools/bazel build //common:rpi4` (KHÔNG phải `build/build.sh` — file không tồn tại) |
-| Kernel/DT | MCP2515 node | Áp lúc boot qua `dtoverlay=mcp2515-can0,oscillator=16000000,interrupt=25` |
+| Kernel/DT | MCP2515 node | Áp lúc boot qua `dtoverlay=mcp2515-can0,oscillator=8000000,interrupt=25` |
 | AOSP HAL | Camera (libcamera HAL đã wired trong `device.mk`), `android.hardware.automotive.can-service` (đã có trong product theo `aosp_rpi4_car.mk:57-64`, kèm `canhalctrl`/`canhaldump`/`canhalsend`) | `dmsd` nói SocketCAN trực tiếp để đơn giản; dựng can0 bằng `canhalctrl`, KHÔNG dùng `/system/bin/ip` (H12) |
 | Native service | **`dmsd` — system daemon, cài tại `/system/bin/dmsd`** (không vendor, không APEX) | Bắt buộc theo QĐ-1: vendor process dùng vndbinder không với tới `cameraserver`, `libcamera2ndk` không `vendor_available`. Template `suspend_blocker` là vendor APEX — KHÔNG dùng làm template |
 | Models | BlazeFace + face mesh + 2 head phụ (eye-state, yawn), `.tflite` | BlazeFace `.tflite` chính chủ Google (QĐ-2); mesh giữ **FP32** (H4); cài vào `/system/etc/dms/` (system daemon), mmap-load |
