@@ -1,7 +1,7 @@
 # ml/tests/test_manifest.py
 import pytest
 
-from dms_ml.datasets.manifest import Sample, split_by_subject
+from dms_ml.datasets.manifest import Sample, build_manifest, split_by_subject
 
 def test_split_by_subject_leaks_no_subject_across_folds():
     samples = [Sample(path=f"s{s}/img{i}.png", label=i % 2, subject=f"s{s}")
@@ -47,3 +47,18 @@ def test_mrl_parses_label_and_subject(tmp_path):
     samples = mrl_eye.load(tmp_path)
     assert {s.subject for s in samples} == {"s0001", "s0002"}
     assert sorted(s.label for s in samples) == [0, 1]
+
+
+def test_mrl_refuses_a_manifest_missing_a_whole_class(tmp_path):
+    # Chỉ toàn mắt nhắm: train trên đây cho model luôn đoán "nhắm" và F1 nhìn
+    # vẫn đẹp. Sai đường dẫn hay giải nén hụt phải chặn ngay ở khâu nạp.
+    (tmp_path / "s0001").mkdir()
+    for i in range(2):
+        (tmp_path / "s0001" / f"s0001_0000{i}_0_0_0_0_0_01.png").write_bytes(b"x")
+    with pytest.raises(ValueError, match="thiếu một trong hai lớp"):
+        mrl_eye.load(tmp_path)
+
+
+def test_build_manifest_reports_the_root_it_found_nothing_under(tmp_path):
+    with pytest.raises(FileNotFoundError, match=str(tmp_path)):
+        build_manifest(tmp_path, lambda p: 0, lambda p: "s0")

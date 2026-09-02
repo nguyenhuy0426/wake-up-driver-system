@@ -14,3 +14,16 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.report]
+# Mốc 80% trong CLAUDE.md phải là cổng chặn, không phải con số để ngắm.
+fail_under = 80
+show_missing = true
+exclude_also = ["if TYPE_CHECKING:"]
+
+[tool.coverage.run]
+branch = true
+source = ["dms_ml"]
+# tflite_int8 chỉ import được khi cài extra `export` (tensorflow), thứ không
+# nằm trong môi trường dev mặc định. Nó VẪN được tính vào mẫu số — chạy
+# `pip install -e ".[export]"` rồi đo lại nếu muốn phủ nốt nó.
