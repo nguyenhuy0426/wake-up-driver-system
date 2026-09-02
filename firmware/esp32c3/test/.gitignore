@@ -1,0 +1,4 @@
+# Host-test binaries built by the Makefile.
+test_dms_codec
+test_watchdog
+test_alert

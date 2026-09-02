@@ -21,7 +21,12 @@
 #define DMS_BUZZER_GPIO   GPIO_NUM_6
 #define DMS_LED_GPIO      GPIO_NUM_7
 
-#define DMS_WD_GRACE_MS   5000U   // H14: RPi4 boots slower than ESP32
+// H14: the ESP32 is up in well under a second; the RPi4 has to finish an
+// AOSP cold boot before dmsd emits its first heartbeat. 5 s was far short
+// of that, so every vehicle start began with a spurious fail-safe beep.
+// 120 s is deliberately generous: over-waiting costs one silent boot,
+// under-waiting trains the driver to ignore the alarm.
+#define DMS_WD_GRACE_MS   120000U
 #define DMS_WD_TIMEOUT_MS 1000U
 #define DMS_LOOP_TICK_MS  50U
 
@@ -63,6 +68,18 @@ static void handle_frame(const dms_can_frame_t *frame, dms_payload_t *last,
     *have_payload = true;
 }
 
+// A silent drop counter is a counter nobody reads; surface each change once.
+static void report_rx_drops(void)
+{
+    static uint32_t s_reported;
+    uint32_t drops = can_rx_drop_count();
+    if (drops != s_reported) {
+        ESP_LOGW(TAG, "CAN RX queue full: %lu frames dropped in total",
+                 (unsigned long)drops);
+        s_reported = drops;
+    }
+}
+
 static void dms_task(void *arg)
 {
     (void)arg;
@@ -74,6 +91,7 @@ static void dms_task(void *arg)
         if (can_rx_get_frame(&frame, DMS_LOOP_TICK_MS)) {
             handle_frame(&frame, &last, &have_payload);
         }
+        report_rx_drops();
         uint32_t now = now_ms();
         wd_state_t wd = wd_check(now);
         if (wd == WD_LOST) {

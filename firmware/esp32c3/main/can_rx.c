@@ -17,6 +17,9 @@ static const char *TAG = "dms_can";
 
 static twai_node_handle_t s_node;
 static QueueHandle_t s_rx_queue;
+// Written from the ISR, read from the task loop. A full queue means the task
+// loop fell behind; dropping silently would hide a stalled consumer.
+static volatile uint32_t s_rx_drop_cnt;
 
 static IRAM_ATTR bool can_rx_done_cb(twai_node_handle_t handle,
                                      const twai_rx_done_event_data_t *edata,
@@ -40,7 +43,9 @@ static IRAM_ATTR bool can_rx_done_cb(twai_node_handle_t handle,
                                                       : (uint8_t)rx.header.dlc,
         };
         memcpy(out.data, buf, out.len);
-        xQueueSendFromISR(queue, &out, &woken);
+        if (xQueueSendFromISR(queue, &out, &woken) != pdTRUE) {
+            ++s_rx_drop_cnt;
+        }
     }
     return woken == pdTRUE;
 }
@@ -93,6 +98,7 @@ esp_err_t can_rx_init(gpio_num_t tx_gpio, gpio_num_t rx_gpio, QueueHandle_t *out
     if (s_node != NULL || out_queue == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
+    s_rx_drop_cnt = 0;
     QueueHandle_t queue = xQueueCreate(DMS_CAN_RX_QUEUE_LEN, sizeof(dms_can_frame_t));
     if (queue == NULL) {
         return ESP_ERR_NO_MEM;
@@ -145,6 +151,11 @@ bool can_rx_get_frame(dms_can_frame_t *out, uint32_t timeout_ms)
         return false;
     }
     return xQueueReceive(s_rx_queue, out, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+}
+
+uint32_t can_rx_drop_count(void)
+{
+    return s_rx_drop_cnt;
 }
 
 void can_rx_stop(void)

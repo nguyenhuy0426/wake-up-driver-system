@@ -56,13 +56,30 @@ static void test_recovers_when_frames_resume(void)
     CHECK(wd_check(8500) == WD_OK);
 }
 
-static void test_reset_returns_to_booting(void)
+static void test_reset_rearms_grace_from_the_reset_instant(void)
 {
+    // A mid-drive reset must re-arm the grace window from NOW, not from boot.
+    // The old contract re-tested an absolute t < grace_ms, so a reset after
+    // the grace window had already elapsed went straight to WD_LOST.
     wd_init(5000, 1000);
     wd_feed(6000);
-    wd_reset();
-    CHECK(wd_check(3000) == WD_BOOTING);
-    CHECK(wd_check(6500) == WD_LOST);
+    CHECK(wd_check(6500) == WD_OK);
+    wd_reset(6500);
+    CHECK(wd_check(6500) == WD_BOOTING);
+    CHECK(wd_check(11499) == WD_BOOTING);  // 6500 + 5000 - 1
+    CHECK(wd_check(11500) == WD_LOST);     // grace spent, nothing ever heard
+}
+
+static void test_grace_survives_millisecond_counter_wraparound(void)
+{
+    // esp_timer ms wraps every ~49 days. Grace must stay a duration, never an
+    // absolute deadline, or a wrap mid-grace flips WD_BOOTING to WD_LOST.
+    const uint32_t near_wrap = 0xFFFFF000U;
+    wd_init(5000, 1000);
+    wd_reset(near_wrap);
+    CHECK(wd_check(near_wrap) == WD_BOOTING);
+    CHECK(wd_check(near_wrap + 4999U) == WD_BOOTING);  // wraps past 0
+    CHECK(wd_check(near_wrap + 5000U) == WD_LOST);
 }
 
 static void test_time_source_is_injected(void)
@@ -81,7 +98,8 @@ int main(void)
     test_healthy_while_frames_keep_arriving();
     test_alarms_when_frames_stop_after_being_healthy();
     test_recovers_when_frames_resume();
-    test_reset_returns_to_booting();
+    test_reset_rearms_grace_from_the_reset_instant();
+    test_grace_survives_millisecond_counter_wraparound();
     test_time_source_is_injected();
 
     printf("test_watchdog: %d checks, %d failures\n", g_checks, g_fails);

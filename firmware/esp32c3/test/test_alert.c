@@ -55,7 +55,21 @@ static void test_escalating_states_map_to_escalating_patterns(void)
 
 static void test_fault_state_maps_to_triple_slow(void)
 {
-    // FAULT without heartbeat loss also fails safe (slow triple beep).
+    // FAULT with a HEALTHY heartbeat: the host is reporting that monitoring
+    // itself has failed. That must reach the driver, exactly like WD_LOST.
+    CHECK(alert_for(DMS_STATE_FAULT, WD_OK) == ALERT_TRIPLE_SLOW);
+}
+
+static void test_unknown_state_stays_silent(void)
+{
+    // An undecodable state is not the same as a declared FAULT: a garbled
+    // payload byte must not be able to trigger the fail-safe beep.
+    CHECK(alert_for(0x42, WD_OK) == ALERT_SILENT);
+    CHECK(alert_for(0x07, WD_OK) == ALERT_SILENT);
+}
+
+static void test_pattern_specs_are_distinct(void)
+{
     CHECK(alert_spec(ALERT_TRIPLE_SLOW)->beep_count == 3);
     CHECK(alert_spec(ALERT_SILENT)->beep_count == 0);
     CHECK(alert_spec(ALERT_SINGLE)->beep_count == 1);
@@ -109,6 +123,8 @@ int main(void)
     test_calibrating_is_silent_not_alarming();
     test_escalating_states_map_to_escalating_patterns();
     test_fault_state_maps_to_triple_slow();
+    test_unknown_state_stays_silent();
+    test_pattern_specs_are_distinct();
     test_render_triple_slow_pattern();
     test_render_continuous_and_silent();
     test_apply_then_tick_drives_output();

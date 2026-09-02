@@ -44,6 +44,11 @@ alert_pattern_t alert_for(uint8_t state, wd_state_t wd)
         return ALERT_DOUBLE;
     case DMS_STATE_CRITICAL:
         return ALERT_CONTINUOUS;
+    case DMS_STATE_FAULT:
+        // Host reports that monitoring itself is broken (camera blind, face
+        // lost past the fault timeout). Same fail-safe signal as a lost
+        // heartbeat: the driver must know nothing is watching them.
+        return ALERT_TRIPLE_SLOW;
     default: // calibrating or unknown payload state: stay quiet, not alarming
         return ALERT_SILENT;
     }

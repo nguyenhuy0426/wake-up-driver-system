@@ -17,8 +17,9 @@ typedef enum {
 // (Re)arms the watchdog from scratch.
 void wd_init(uint32_t grace_ms, uint32_t timeout_ms);
 
-// Returns to the WD_BOOTING state with the same parameters as wd_init.
-void wd_reset(void);
+// Returns to the WD_BOOTING state with the same parameters as wd_init, with a
+// fresh grace period starting at now_ms (not at boot).
+void wd_reset(uint32_t now_ms);
 
 void wd_feed(uint32_t now_ms);
 
