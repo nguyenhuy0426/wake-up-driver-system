@@ -1,0 +1,158 @@
+// native/tests/test_preprocess.cpp
+#include <gtest/gtest.h>
+#include <cstdint>
+#include <vector>
+#include "dms/frame.h"
+#include "dms/geometry.h"
+#include "dms/preprocess.h"
+
+namespace {
+
+constexpr uint8_t kDark = 16;    // Y đen theo dải giới hạn BT.601
+constexpr uint8_t kBright = 235; // Y trắng theo dải giới hạn BT.601
+
+// Khung YUV420 planar do test sở hữu. `paint` quyết định giá trị Y theo pixel.
+struct TestFrame {
+  std::vector<uint8_t> y, u, v;
+  dms::Frame f;
+};
+
+template <typename Paint>
+TestFrame MakeFrame(int w, int h, Paint paint) {
+  TestFrame t;
+  t.y.resize(static_cast<size_t>(w) * h);
+  t.u.assign(static_cast<size_t>(w / 2) * (h / 2), 128);  // U=V=128 => xám
+  t.v.assign(static_cast<size_t>(w / 2) * (h / 2), 128);
+  for (int j = 0; j < h; ++j)
+    for (int i = 0; i < w; ++i) t.y[static_cast<size_t>(j) * w + i] = paint(i, j);
+  t.f.width = w;
+  t.f.height = h;
+  t.f.y = t.y.data();
+  t.f.u = t.u.data();
+  t.f.v = t.v.data();
+  t.f.y_stride = w;
+  t.f.uv_stride = w / 2;
+  return t;
+}
+
+// Ô vuông sáng chiếm đúng vùng chuẩn hoá [0.25,0.5) x [0.25,0.5).
+TestFrame SquareFrame(int w, int h) {
+  return MakeFrame(w, h, [w, h](int i, int j) {
+    const bool in = i >= w / 4 && i < w / 2 && j >= h / 4 && j < h / 2;
+    return in ? kBright : kDark;
+  });
+}
+
+float Luma(const float* rgb, int dst, int x, int y) {
+  const float* p = rgb + (static_cast<size_t>(y) * dst + x) * 3;
+  return (p[0] + p[1] + p[2]) / 3.0f;
+}
+
+}  // namespace
+
+TEST(LetterboxToRgb, PadsTopAndBottomForWideFrame) {
+  auto t = SquareFrame(640, 480);
+  const int dst = 192;
+  std::vector<float> out(static_cast<size_t>(dst) * dst * 3);
+  dms::LetterboxToRgb(t.f, dst, out.data());
+
+  const auto p = dms::ComputeLetterbox(640, 480, dst);
+  ASSERT_GT(p.pad_y, 0);
+  // Hàng đầu tiên nằm trong dải đệm: phải là màu đệm, không phải nội dung.
+  for (int x = 0; x < dst; ++x) EXPECT_NEAR(Luma(out.data(), dst, x, 0), 0.0f, 1e-5);
+  // Hàng giữa nằm trong nội dung: phải có pixel sáng của ô vuông.
+  float max_mid = 0.0f;
+  for (int x = 0; x < dst; ++x)
+    max_mid = std::max(max_mid, Luma(out.data(), dst, x, dst / 2 - 20));
+  EXPECT_GT(max_mid, 0.5f);
+}
+
+TEST(LetterboxToRgb, KeepsSquareContentSquare) {
+  // Ô vuông 160x120 px trên ảnh gốc là hình chữ nhật 4:3. Letterbox giữ tỉ lệ
+  // nên nó phải ra 4:3 trong ảnh 192x192, KHÔNG bị kéo thành vuông.
+  auto t = SquareFrame(640, 480);
+  const int dst = 192;
+  std::vector<float> out(static_cast<size_t>(dst) * dst * 3);
+  dms::LetterboxToRgb(t.f, dst, out.data());
+
+  int w_px = 0, h_px = 0;
+  for (int x = 0; x < dst; ++x)
+    if (Luma(out.data(), dst, x, dst / 2 - 20) > 0.5f) ++w_px;
+  for (int y = 0; y < dst; ++y)
+    if (Luma(out.data(), dst, dst / 4 + 8, y) > 0.5f) ++h_px;
+  ASSERT_GT(w_px, 0);
+  ASSERT_GT(h_px, 0);
+  EXPECT_NEAR(static_cast<float>(w_px) / h_px, 4.0f / 3.0f, 0.15f);
+}
+
+TEST(LetterboxToRgb, ProducesValuesInsideUnitRange) {
+  auto t = SquareFrame(640, 480);
+  const int dst = 64;
+  std::vector<float> out(static_cast<size_t>(dst) * dst * 3, -99.0f);
+  dms::LetterboxToRgb(t.f, dst, out.data());
+  for (float v : out) {
+    EXPECT_GE(v, 0.0f);
+    EXPECT_LE(v, 1.0f);
+  }
+}
+
+TEST(CropToRgb, ExtractsExactlyTheRequestedRegion) {
+  auto t = SquareFrame(640, 480);
+  const int dst = 64;
+  std::vector<float> out(static_cast<size_t>(dst) * dst * 3);
+  dms::CropToRgb(t.f, dms::Rect{0.25f, 0.25f, 0.25f, 0.25f}, dst, out.data());
+  for (int y = 0; y < dst; ++y)
+    for (int x = 0; x < dst; ++x)
+      ASSERT_GT(Luma(out.data(), dst, x, y), 0.8f) << "x=" << x << " y=" << y;
+}
+
+TEST(CropToRgb, ClampsRectRunningPastTheFrameEdge) {
+  // ExpandRect kẹp trong 0..1, nhưng một detector lỗi vẫn có thể trả rect
+  // tràn biên. Đọc ngoài mảng Y là lỗi bộ nhớ, không phải kết quả xấu.
+  auto t = SquareFrame(640, 480);
+  const int dst = 32;
+  std::vector<float> out(static_cast<size_t>(dst) * dst * 3, -99.0f);
+  dms::CropToRgb(t.f, dms::Rect{0.9f, 0.9f, 0.5f, 0.5f}, dst, out.data());
+  for (float v : out) {
+    EXPECT_GE(v, 0.0f);
+    EXPECT_LE(v, 1.0f);
+  }
+}
+
+TEST(CropToRgb, RejectsDegenerateRectWithoutWriting) {
+  auto t = SquareFrame(640, 480);
+  const int dst = 8;
+  std::vector<float> out(static_cast<size_t>(dst) * dst * 3, 0.5f);
+  EXPECT_FALSE(dms::CropToRgb(t.f, dms::Rect{0.5f, 0.5f, 0.0f, 0.0f}, dst, out.data()));
+}
+
+TEST(CropToRgb, FullResCropKeepsDetailThatLetterboxFirstDestroys) {
+  // Hồi quy H9. Sọc dọc 1 px xen kẽ bên trong vùng mặt. Crop từ frame GỐC
+  // lấy 192 px nguồn cho 192 px đích (1:1) nên giữ nguyên sọc. Letterbox
+  // trước rồi mới crop chỉ còn ~57 px nguồn, sọc bị nghiền mất.
+  auto t = MakeFrame(640, 480, [](int i, int j) {
+    const bool in_face = i >= 224 && i < 416 && j >= 144 && j < 336;
+    return (in_face && (i % 2 == 0)) ? kBright : kDark;
+  });
+  const dms::Rect face{224.0f / 640, 144.0f / 480, 192.0f / 640, 192.0f / 480};
+  const int dst = 192;
+
+  std::vector<float> direct(static_cast<size_t>(dst) * dst * 3);
+  ASSERT_TRUE(dms::CropToRgb(t.f, face, dst, direct.data()));
+
+  // Đường đi sai: letterbox toàn khung về 192 rồi crop trên ảnh đã thu nhỏ.
+  std::vector<float> boxed(static_cast<size_t>(dst) * dst * 3);
+  dms::LetterboxToRgb(t.f, dst, boxed.data());
+
+  auto Transitions = [dst](const float* img, int row) {
+    int n = 0;
+    for (int x = 1; x < dst; ++x)
+      if ((Luma(img, dst, x, row) > 0.5f) != (Luma(img, dst, x - 1, row) > 0.5f)) ++n;
+    return n;
+  };
+  const int detail_direct = Transitions(direct.data(), dst / 2);
+  const int detail_boxed = Transitions(boxed.data(), dst / 2);
+  EXPECT_GT(detail_direct, 3 * detail_boxed)
+      << "crop sau letterbox làm mất chi tiết mắt (direct=" << detail_direct
+      << " boxed=" << detail_boxed << ")";
+}

@@ -1,4 +1,4 @@
 // native/src/preprocess/crop.cpp
-// Crop mặt từ frame full-res rồi mới letterbox (sửa H9). Logic nằm trong
-// header-only native/include/dms/geometry.h; file này giữ placeholder cho
-// quá trình build như liệt kê trong plan Task 2.2.
+// CropToRgb nằm cùng letterbox.cpp: cả hai dùng chung YuvPixelToRgb và tách
+// ra chỉ để lại một hàm chuyển màu bị nhân đôi. File này giữ chỗ trong cây
+// nguồn theo danh sách file của plan Task 2.2.

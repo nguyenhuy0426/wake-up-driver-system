@@ -1,0 +1,84 @@
+// native/include/dms/pipeline.h
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "dms/calibration.h"
+#include "dms/fsm.h"
+#include "dms/geometry.h"
+#include "dms/interfaces.h"
+#include "dms/perclos.h"
+#include "dms/thresholds.h"
+#include "dms/types.h"
+
+namespace dms {
+
+struct PipelineConfig {
+  uint32_t can_id = 0x18FFD010;
+  int detect_every_n = 5;      // chỉ áp dụng KHI đang bám được mặt
+  int det_size = 192;
+  int mesh_size = 192;
+  float det_score_min = 0.5f;  // ngưỡng điểm tin cậy của BlazeFace
+  float face_expand = 1.25f;
+  int64_t calib_window_us = 60'000'000;
+  size_t calib_min_samples = 60;
+  int64_t perclos_window_us = 30'000'000;
+  uint8_t seq_start = 0;       // main.cpp phát heartbeat seq 0 trước khi mở camera
+  std::string det_model_path;
+  std::string mesh_model_path;
+  int num_threads = 2;
+};
+
+struct PipelineStats {
+  uint64_t frames = 0;
+  uint64_t detector_runs = 0;
+  uint64_t mesh_runs = 0;
+  uint64_t faces = 0;
+  uint64_t send_failures = 0;
+  float fps = 0.0f;
+  DriverState state = DriverState::kCalibrating;
+};
+
+// Ghép nguồn khung, hai engine suy luận và sink CAN thành một vòng lặp.
+// Pipeline KHÔNG sở hữu con trỏ nào được truyền vào và không tự pacing —
+// nhịp do người gọi giữ (xem DropLatePacer), nhờ vậy test chạy được ở thời
+// gian ảo mà không phải ngủ thật.
+class Pipeline {
+ public:
+  Pipeline(IFrameSource* src, IInferenceEngine* det, IInferenceEngine* mesh,
+           ICanSink* sink, Thresholds t, PipelineConfig cfg = {});
+
+  bool Start();
+  bool Tick();   // false khi nguồn khung cạn
+  void Stop();
+  const PipelineStats& stats() const { return stats_; }
+
+ private:
+  void UpdateFps(int64_t ts_us);
+  void MaybeDetect(const Frame& f);
+  bool RunMesh(const Frame& f);
+  Signals Measure(const Frame& f);
+  void Publish(DriverState st, const Signals& s);
+
+  IFrameSource* src_;
+  IInferenceEngine* det_;
+  IInferenceEngine* mesh_;
+  ICanSink* sink_;
+  Thresholds t_;
+  PipelineConfig cfg_;
+
+  Calibrator calib_;
+  Perclos perclos_;
+  DrowsinessFsm fsm_;
+  PipelineStats stats_;
+
+  std::vector<float> det_in_, mesh_in_, mesh_out_;
+  Rect face_{0, 0, 0, 0};
+  bool has_face_ = false;
+  uint8_t seq_;
+  int64_t prev_ts_us_ = -1;
+};
+
+}  // namespace dms

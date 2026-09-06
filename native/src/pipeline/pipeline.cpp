@@ -1,0 +1,146 @@
+// native/src/pipeline/pipeline.cpp
+#include "dms/pipeline.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "dms/can_codec.h"
+#include "dms/features.h"
+#include "dms/head_pose.h"
+#include "dms/preprocess.h"
+
+namespace dms {
+namespace {
+
+constexpr size_t kMeshPoints = 468;
+constexpr size_t kDetOutputs = 5;   // {score, x, y, w, h}
+
+int8_t SaturateDeg(float deg) {
+  return static_cast<int8_t>(std::clamp(deg, -128.0f, 127.0f));
+}
+
+}  // namespace
+
+Pipeline::Pipeline(IFrameSource* src, IInferenceEngine* det, IInferenceEngine* mesh,
+                   ICanSink* sink, Thresholds t, PipelineConfig cfg)
+    : src_(src), det_(det), mesh_(mesh), sink_(sink), t_(t), cfg_(cfg),
+      calib_(cfg.calib_window_us, cfg.calib_min_samples),
+      perclos_(cfg.perclos_window_us),
+      fsm_(t),
+      seq_(cfg.seq_start) {
+  det_in_.resize(static_cast<size_t>(cfg_.det_size) * cfg_.det_size * 3);
+  mesh_in_.resize(static_cast<size_t>(cfg_.mesh_size) * cfg_.mesh_size * 3);
+  mesh_out_.resize(kMeshPoints * 3);
+}
+
+bool Pipeline::Start() {
+  if (!src_ || !det_ || !mesh_ || !sink_) return false;
+  if (!det_->Load(cfg_.det_model_path, cfg_.num_threads)) return false;
+  if (!mesh_->Load(cfg_.mesh_model_path, cfg_.num_threads)) return false;
+  if (!src_->Open()) return false;
+  if (!sink_->Open()) return false;
+  return true;
+}
+
+void Pipeline::Stop() {
+  src_->Close();
+  sink_->Close();
+}
+
+void Pipeline::UpdateFps(int64_t ts_us) {
+  if (prev_ts_us_ >= 0 && ts_us > prev_ts_us_) {
+    const float inst = 1e6f / static_cast<float>(ts_us - prev_ts_us_);
+    stats_.fps = stats_.fps <= 0.0f ? inst : 0.8f * stats_.fps + 0.2f * inst;
+  }
+  prev_ts_us_ = ts_us;
+}
+
+void Pipeline::MaybeDetect(const Frame& f) {
+  // Mất bám thì dò LẠI NGAY mỗi frame; đợi tới nhịp thứ N sẽ mù thêm N-1
+  // frame mỗi lần tài xế quay đầu lại.
+  const bool due = !has_face_ || ((stats_.frames - 1) % cfg_.detect_every_n) == 0;
+  if (!due) return;
+
+  ++stats_.detector_runs;
+  LetterboxToRgb(f, cfg_.det_size, det_in_.data());
+  float out[kDetOutputs] = {0, 0, 0, 0, 0};
+  if (!det_->Invoke(det_in_.data(), det_in_.size(), out, kDetOutputs) ||
+      out[0] < cfg_.det_score_min) {
+    has_face_ = false;
+    return;
+  }
+  // Crop PHẢI lấy từ frame gốc, nên bbox được đưa ngược về toạ độ full-res
+  // trước khi nới rộng (H9).
+  const LetterboxParams p = ComputeLetterbox(f.width, f.height, cfg_.det_size);
+  const Rect boxed{out[1], out[2], out[3], out[4]};
+  face_ = ExpandRect(MapToFullRes(boxed, p, f.width, f.height, cfg_.det_size),
+                     cfg_.face_expand);
+  has_face_ = true;
+}
+
+bool Pipeline::RunMesh(const Frame& f) {
+  if (!CropToRgb(f, face_, cfg_.mesh_size, mesh_in_.data())) return false;
+  ++stats_.mesh_runs;
+  return mesh_->Invoke(mesh_in_.data(), mesh_in_.size(), mesh_out_.data(),
+                       mesh_out_.size());
+}
+
+Signals Pipeline::Measure(const Frame& f) {
+  Signals s;
+  s.face_found = has_face_;
+  float ear = -1.0f;
+  if (has_face_ && RunMesh(f)) {
+    ++stats_.faces;
+    const float* p = mesh_out_.data();
+    const float l = ComputeEAR(p, true), r = ComputeEAR(p, false);
+    if (l > 0.0f && r > 0.0f) ear = 0.5f * (l + r);
+    s.mar = std::max(ComputeMAR(p), 0.0f);
+    const HeadPose hp = EstimateHeadPose(p);
+    if (hp.valid) {
+      s.pitch_deg = hp.pitch_deg;
+      s.yaw_deg = hp.yaw_deg;
+    }
+  }
+  if (ear > 0.0f) calib_.Update(ear, f.ts_us);
+  s.calibrated = calib_.IsReady();
+  // Trước khi hiệu chuẩn xong, PERCLOS là KHÔNG BIẾT chứ không phải 0. Nạp
+  // ear=-1 để Perclos ghi khoảng đó là chưa đo được thay vì "mắt mở".
+  perclos_.Update(s.calibrated ? ear : -1.0f,
+                  s.calibrated ? calib_.P80Threshold() : 0.0f, f.ts_us);
+  s.perclos = perclos_.Value();
+  s.longest_closure_s = perclos_.LongestClosureSec();
+  return s;
+}
+
+void Pipeline::Publish(DriverState st, const Signals& s) {
+  DmsPayload p;
+  p.state = st;
+  p.perclos_pct = EncodePerclos(s.perclos);
+  p.fps_x4 = EncodeFps(stats_.fps);
+  p.seq = seq_++;
+  p.flags = static_cast<uint8_t>((s.mar >= t_.mar_yawn ? 0x01 : 0) |
+                                 (s.pitch_deg > t_.pitch_down_deg ? 0x02 : 0) |
+                                 (std::fabs(s.yaw_deg) > t_.yaw_off_deg ? 0x04 : 0) |
+                                 (s.calibrated ? 0x08 : 0));
+  p.pitch_deg = SaturateDeg(s.pitch_deg);
+  p.yaw_deg = SaturateDeg(s.yaw_deg);
+  uint8_t buf[8];
+  Encode(p, cfg_.can_id, buf);
+  // Bus rớt không dừng vòng lặp: tài xế vẫn đang lái, và dmsd phải còn sống
+  // để phát lại ngay khi bus lên.
+  if (!sink_->Send(cfg_.can_id, buf)) ++stats_.send_failures;
+}
+
+bool Pipeline::Tick() {
+  Frame f;
+  if (!src_->NextFrame(&f)) return false;
+  ++stats_.frames;
+  UpdateFps(f.ts_us);
+  MaybeDetect(f);
+  const Signals s = Measure(f);
+  stats_.state = fsm_.Step(s, f.ts_us);
+  Publish(stats_.state, s);
+  return true;
+}
+
+}  // namespace dms
