@@ -1,0 +1,55 @@
+# aosp/device/brcm/rpi4/dms/dmsd.rc
+#
+# Được cài vào /system/etc/init/dmsd.rc qua init_rc: trong Android.bp.
+
+service dmsd /system/bin/dmsd
+    class late_start
+    user system
+    # camera: mở camera qua cameraserver. inet: paranoid networking của
+    # nhân Android gác socket theo GID; AF_CAN không nằm trong danh sách
+    # bị gác, nhưng thiếu nhóm mà đoán sai thì socket() trả EACCES và
+    # dmsd chạy "bình thường" mà không hề nối bus.
+    group system camera inet
+    # KHÔNG dùng "critical". Với cờ đó, 4 lần crash trong 4 phút làm init
+    # REBOOT cả head unit (H11) — một lỗi trong daemon giám sát tài xế biến
+    # thành vòng lặp khởi động lại xe. Thà dmsd chết và im.
+    #
+    # KHÔNG khai "oneshot": mặc định đã là non-oneshot, và service_parser
+    # nhận oneshot với ĐÚNG 0 đối số — "oneshot false" là lỗi cú pháp làm
+    # init bỏ cả service.
+    #
+    # KHÔNG khai "restart_period": nó tính bằng GIÂY nguyên (đọc bằng
+    # ParseInt), nên "100ms" không parse được; và init vẫn ép tối thiểu 5 s
+    # khi lần restart trước là do crash. Rate-limit đó là thứ ta muốn giữ.
+    # restart_period KHÔNG liên quan gì tới restart-ms của SocketCAN.
+    disabled
+
+# can0 phải sẵn sàng trước dmsd. class late_start vẫn chạy trước khi mạng
+# lên, nên không được trông vào thứ tự class (H12).
+on property:sys.boot_completed=1
+    # H13 — bus-off phải tự phục hồi. restart-ms là tham số của LINK
+    # SocketCAN, không phải tuỳ chọn init và KHÔNG có trong canhalctrl:
+    # `canhalctrl up <bus> <type> <iface> [bitrate]` chỉ có bốn tham số đó,
+    # và cả hardware/interfaces/automotive/can/ không hề đụng tới
+    # IFLA_CAN_RESTART_MS. Đường duy nhất là netlink, tức /system/bin/ip
+    # (external/iproute2 có iplink_can.c, và tệp có thật trong system.img
+    # của sản phẩm này — đã kiểm, không suy đoán).
+    #
+    # Phải chạy TRƯỚC canhalctrl: nhân từ chối đổi restart_ms khi link đang
+    # UP (drivers/net/can/dev/netlink.c: `if (dev->flags & IFF_UP) return
+    # -EBUSY`). mcp251x có do_set_mode nên nó nhận restart-ms khác 0.
+    #
+    # Đây là ngoại lệ hẹp với H12, không phải bỏ H12: bring-up vẫn đi qua
+    # CAN HAL ở dòng dưới. Không có restart-ms thì một lần bus-off là mất
+    # giám sát vĩnh viễn cho tới lần khởi động sau.
+    exec - root root -- /system/bin/ip link set can0 type can restart-ms 100
+
+    # canhalctrl chứ không phải ip cho phần bring-up: CAN HAL đã nằm sẵn
+    # trong sản phẩm (aosp_rpi4_car.mk, mục "# CAN") và đây là đường đúng
+    # chuẩn Treble (H12). Bitrate là tham số vị trí thứ tư; bỏ trống nghĩa
+    # là bitrate 0, và khi đó CanBusNative::preUp() BỎ QUA việc cấu hình
+    # tốc độ ("interface is already up and we just want to register it") —
+    # bus chạy sai tốc độ mà không một lỗi nào.
+    exec - system system -- /system/bin/canhalctrl up can0 socketcan can0 500000
+
+    start dmsd

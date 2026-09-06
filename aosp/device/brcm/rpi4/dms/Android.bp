@@ -1,0 +1,93 @@
+// aosp/device/brcm/rpi4/dms/Android.bp
+//
+// dmsd chạy ở SYSTEM partition, không phải vendor, không APEX (ADR-0001).
+// Lý do rất cụ thể, không phải sở thích:
+//   - vendor dùng vndbinder, nên không với tới cameraserver;
+//   - libcamera2ndk KHÔNG có vendor_available, nên vendor không link được;
+//   - template suspend_blocker của cây này thực ra là APEX, không dùng lại được.
+//
+// File này được apply-dms-module.sh chép vào
+// $AOSP/device/brcm/rpi4/dms/ CÙNG VỚI bản sao của native/{src,include},
+// vì `srcs:` của Soong chỉ nhìn được trong thư mục module.
+
+cc_binary {
+    name: "dmsd",
+    srcs: ["src/**/*.cpp"],
+    local_include_dirs: ["include"],
+
+    cflags: [
+        "-O2",
+        "-Wall",
+        "-Werror",
+        "-Wno-unused-parameter",
+        // Bật TfliteEngine. KHÔNG bật DMS_WITH_XNNPACK: libtflite của cây
+        // này không chứa delegate XNNPack (tflite_with_xnnpack_optional.cc
+        // biên dịch thành stub), nên TfLiteXNNPackDelegateCreate không có
+        // để link. Xem native/src/infer/engine.cpp.
+        "-DDMS_WITH_TFLITE=1",
+    ],
+
+    // libtflite là cc_library_shared trong external/tensorflow, KHÔNG phải
+    // prebuilt và KHÔNG phải static. Bản phác trong kế hoạch khai
+    // `libtensorflowlite_prebuilt` ở static_libs — sai cả tên lẫn loại (B7).
+    shared_libs: [
+        "libtflite",
+        "liblog",
+    ],
+    // libtflite lấy header qua header_libs chứ không export, nên module
+    // dùng nó phải tự khai lại.
+    header_libs: [
+        "tensorflow_headers",
+        "flatbuffer_headers",
+    ],
+
+    init_rc: ["dmsd.rc"],
+}
+
+// Mỗi tệp là MỘT prebuilt_etc riêng: prebuilt_etc { src: } KHÔNG nhận thư
+// mục, và src: xung đột với filename_from_src (B6).
+//
+// metrics.json là bắt buộc, không phải phụ kiện: dmsd đọc
+// int8_threshold_from_val từ đây và TỪ CHỐI CHẠY nếu thiếu (exit 2). Ngưỡng
+// triển khai KHÔNG phải 0,5; hard-code nó trong C++ là lệch âm thầm.
+prebuilt_etc {
+    name: "dms_metrics_json",
+    src: "models/metrics.json",
+    sub_dir: "dms/models",
+    filename: "metrics.json",
+}
+
+prebuilt_etc {
+    name: "dms_eyestate_tflite",
+    src: "models/eye_state_int8.tflite",
+    sub_dir: "dms/models",
+    filename: "eye_state_int8.tflite",
+}
+
+prebuilt_etc {
+    name: "dms_yawn_tflite",
+    src: "models/yawn_int8.tflite",
+    sub_dir: "dms/models",
+    filename: "yawn_int8.tflite",
+}
+
+// CHƯA CÓ, nên chưa khai: blazeface.tflite và face_mesh.tflite.
+// native/models/ hiện chỉ có hai head do chúng ta tự train (eye_state,
+// yawn). Detector BlazeFace và lưới landmark là model thượng nguồn của
+// MediaPipe, chưa được lấy về. Khai prebuilt_etc trỏ vào tệp không tồn tại
+// làm HỎNG cả `m dmsd`, nên hai khối dưới đây để nguyên dạng chú thích cho
+// tới khi tệp thật nằm trong native/models/ — nhớ mở cả ở
+// dms_product_packages.fragment.
+//
+// prebuilt_etc {
+//     name: "dms_blazeface_tflite",
+//     src: "models/blazeface.tflite",
+//     sub_dir: "dms/models",
+//     filename: "blazeface.tflite",
+// }
+// prebuilt_etc {
+//     name: "dms_facemesh_tflite",
+//     src: "models/face_mesh.tflite",   // giữ FP32 — INT8 làm hỏng EAR (H4)
+//     sub_dir: "dms/models",
+//     filename: "face_mesh.tflite",
+// }

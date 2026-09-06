@@ -1,0 +1,70 @@
+# aosp/device/brcm/rpi4/dms/sepolicy/dmsd.te
+#
+# Chính sách cho dmsd — daemon giám sát tài xế ở /system/bin/dmsd.
+#
+# `coredomain` là BẮT BUỘC, không phải phong cách: sepolicy_tests kiểm ngay
+# lúc build rằng "all domains launched from /system have the coredomain
+# attribute" (system/sepolicy/tests/sepolicy_tests.py,
+# TestCoredomainViolations) và cấm điều ngược lại cho /vendor.
+#
+# Hệ quả: thư mục này KHÔNG được nạp qua BOARD_SEPOLICY_DIRS — biến đó là
+# chính sách VENDOR, nơi coredomain bị cấm; suspend_blocker.te của board này
+# là ví dụ vendor đúng chỗ (vendor_file_type, không coredomain). dmsd đi qua
+# SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS, theo đúng khuôn
+# device/google/gs-common/gs_watchdogd/. Xem dms_product_packages.fragment.
+#
+# CHƯA KIỂM CHỨNG BẰNG BUILD: `m selinux_policy` không chạy được trên máy
+# này (soong_build là tiến trình Go đơn luồng cấp 27–32 GB; máy có 14 GB).
+# Mọi tên lớp/kiểu/macro dưới đây đã đối chiếu với system/sepolicy trong cây
+# thật, nhưng thứ duy nhất chứng minh chính sách hợp lệ là lần build đầu.
+# Board cũng boot `androidboot.selinux=permissive`, nên khi chạy thật nó sẽ
+# chỉ ghi avc: denied chứ không chặn — đừng nhầm "chạy được" với "đúng".
+
+type dmsd, domain, coredomain;
+type dmsd_exec, exec_type, file_type, system_file_type;
+
+init_daemon_domain(dmsd)
+
+# --- CAN ----------------------------------------------------------------
+# socketcan_sink.cpp: socket(PF_CAN, SOCK_RAW, CAN_RAW) → lớp `can_socket`
+# (khai trong system/sepolicy/private/security_classes), rồi
+# ioctl(SIOCGIFINDEX) trên chính socket đó, bind(sockaddr_can),
+# setsockopt(CAN_RAW_FILTER) và send().
+#
+# Không có `read`: sink chỉ phát, và nó đặt bộ lọc rỗng đúng để không nhận gì.
+# Nếu sau này thêm việc đọc error frame (CAN_RAW_ERR_FILTER) để phát hiện
+# bus-off thì phải thêm `read` ở đây — thiếu nó, recv() trả EACCES.
+allow dmsd self:can_socket { create bind write getattr setopt getopt ioctl };
+
+# --- VHAL ---------------------------------------------------------------
+# Công bố DRIVER_DROWSINESS_ATTENTION_STATE/_WARNING (289411098 / 289411100).
+# hal_client_domain là đường đúng: hal_attribute_service(hal_vehicle,
+# hal_vehicle_service) đã cấp `service_manager find` cho hal_vehicle_client,
+# và có một neverallow bắt các domain khác KHÔNG được tự allow find lên
+# hal_vehicle_service — viết tay `allow dmsd hal_vehicle_service:...` sẽ vỡ
+# build ở đúng neverallow đó.
+binder_use(dmsd)
+hal_client_domain(dmsd, hal_vehicle)
+# KHÔNG viết thêm binder_call(dmsd, hal_vehicle_server): private/hal_vehicle.te
+# đã có binder_call(hal_vehicle_client, hal_vehicle_server) cho cả hai chiều,
+# và hal_client_domain vừa gắn dmsd vào hal_vehicle_client. Đây đúng khuôn
+# private/vehicle_binding_util.te — client VHAL duy nhất có sẵn trong cây.
+
+# --- Camera -------------------------------------------------------------
+# CHƯA DÙNG TỚI: hiện chưa có IFrameSource nào dựa trên NDK camera
+# (native/src/capture/ chỉ có file_source và synthetic_source), nên phần này
+# là dọn đường, chưa được một lần chạy nào xác nhận.
+allow dmsd cameraserver_service:service_manager find;
+binder_call(dmsd, cameraserver)
+# Callback từ cameraserver về client: cameraserver.te chỉ khai
+# binder_call(cameraserver, binderservicedomain) và appdomain — dmsd không
+# thuộc nhóm nào trong hai nhóm đó, nên chiều về phải khai tường minh.
+binder_call(cameraserver, dmsd)
+# ImageReader/AHardwareBuffer đi qua gralloc.
+hal_client_domain(dmsd, hal_graphics_allocator)
+
+# --- Model và ngưỡng ----------------------------------------------------
+# KHÔNG cần luật đọc /system/etc/dms/models/*: private/domain.te đã có
+# `allow { appdomain coredomain } system_file:file { execute read open
+# getattr map };` và /system(/.*)? là system_file. `map` ở đó chính là thứ
+# FlatBufferModel::BuildFromFile cần (nó mmap, zero-copy).

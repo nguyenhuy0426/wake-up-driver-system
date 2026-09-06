@@ -9,7 +9,9 @@
 #include <tensorflow/lite/interpreter_builder.h>
 #include <tensorflow/lite/kernels/register.h>
 #include <tensorflow/lite/model_builder.h>
+#if defined(DMS_WITH_XNNPACK)
 #include <tensorflow/lite/delegates/xnnpack/xnnpack_delegate.h>
+#endif
 #include <tensorflow/lite/c/common.h>
 #include <android/log.h>
 
@@ -21,10 +23,12 @@ TfliteEngine::~TfliteEngine() { Release(); }
 // con trỏ vào delegate. Đảo lại là use-after-free.
 void TfliteEngine::Release() {
   interpreter_.reset();
+#if defined(DMS_WITH_XNNPACK)
   if (delegate_) {
     TfLiteXNNPackDelegateDelete(delegate_);
     delegate_ = nullptr;
   }
+#endif
   model_.reset();
   in_elems_ = 0;   // reload hỏng không được để lại kích thước cũ
   out_elems_ = 0;
@@ -41,6 +45,7 @@ bool TfliteEngine::Load(const std::string& path, int num_threads) {
     Release();
     return false;
   }
+#if defined(DMS_WITH_XNNPACK)
   auto opts = TfLiteXNNPackDelegateOptionsDefault();
   opts.num_threads = num_threads;
   delegate_ = TfLiteXNNPackDelegateCreate(&opts);
@@ -48,6 +53,18 @@ bool TfliteEngine::Load(const std::string& path, int num_threads) {
     Release();
     return false;
   }
+#else
+  // libtflite của AOSP KHÔNG có delegate XNNPack: tflite_with_xnnpack_optional.cc
+  // được biên dịch mà không có TFLITE_BUILD_WITH_XNNPACK_DELEGATE, nên
+  // TfLiteXNNPackDelegateCreate không tồn tại để link. Chạy bằng kernel
+  // dựng sẵn (ruy cho INT8) là đường duy nhất build được trong cây này.
+  //
+  // Không có delegate thì num_threads PHẢI đặt thẳng lên interpreter: bỏ
+  // qua dòng này là mọi thứ chạy một luồng mà không có lỗi nào — đúng kiểu
+  // hỏng im lặng, và nó sẽ hiện ra dưới dạng "INT8 chẳng nhanh hơn FP32"
+  // trong benchmark H2, làm chẩn đoán sai hoàn toàn.
+  interpreter_->SetNumThreads(num_threads);
+#endif
   if (interpreter_->AllocateTensors() != kTfLiteOk) {
     Release();
     return false;

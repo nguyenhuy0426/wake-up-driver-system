@@ -15,6 +15,10 @@ namespace dms {
 // Wrapper TFLite với vòng đời XNNPACK delegate đúng (M8): interpreter
 // phải bị huỷ TRƯỚC delegate, delegate huỷ bằng TfLiteXNNPackDelegateDelete.
 // Chỉ biên dịch khi DMS_WITH_TFLITE=1 (AOSP / prebuilt TFLite).
+//
+// Delegate chỉ được dựng khi DMS_WITH_XNNPACK=1. libtflite trong cây AOSP
+// không chứa delegate XNNPack (xem engine.cpp), nên trên thiết bị ta chạy
+// bằng kernel dựng sẵn; delegate_ khi đó luôn là nullptr.
 class TfliteEngine : public IInferenceEngine {
  public:
   TfliteEngine() = default;

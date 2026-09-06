@@ -1,0 +1,24 @@
+# aosp/device/dms_product_packages.fragment
+# Khối này được apply-dms-module.sh nối vào device/brcm/rpi4/aosp_rpi4_car.mk.
+#
+# Ranh giới sepolicy KHÔNG tuỳ tiện: BOARD_SEPOLICY_DIRS (BoardConfig.mk của
+# board, nơi có suspend_blocker) là chính sách VENDOR, còn dmsd chạy từ
+# /system/bin nên bắt buộc mang thuộc tính coredomain — và sepolicy_tests
+# kiểm đúng điều đó lúc build (TestCoredomainViolations). Vì thế dmsd đi qua
+# SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS, theo khuôn
+# device/google/gs-common/gs_watchdogd/watchdog.mk.
+
+# DMS: driver monitoring daemon
+PRODUCT_PACKAGES += \
+    dmsd \
+    dms_metrics_json \
+    dms_eyestate_tflite \
+    dms_yawn_tflite
+
+# Detector BlazeFace và lưới landmark chưa có trong native/models/, nên hai
+# gói dưới đây còn đóng — mở CÙNG LÚC với hai khối prebuilt_etc tương ứng
+# trong device/brcm/rpi4/dms/Android.bp, không mở riêng một bên.
+#     dms_blazeface_tflite \
+#     dms_facemesh_tflite
+
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += device/brcm/rpi4/dms/sepolicy

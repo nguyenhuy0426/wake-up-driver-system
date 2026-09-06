@@ -1,0 +1,9 @@
+# aosp/device/brcm/rpi4/dms/sepolicy/file_contexts
+#
+# ADR-0001 chốt dmsd ở /system/bin, không phải /system_ext. Nếu về sau một
+# kiểm tra lúc build từ chối việc file_contexts của system_ext dán nhãn cho
+# đường dẫn /system, cách sửa nhỏ nhất là đặt `system_ext_specific: true`
+# cho cc_binary dmsd và đổi dòng dưới thành /system_ext/bin/dmsd —
+# system_ext cũng là coredomain nên không có lý do nào trong ADR-0001
+# (vndbinder, libcamera2ndk không vendor_available) bị vi phạm.
+/system/bin/dmsd    u:object_r:dmsd_exec:s0
