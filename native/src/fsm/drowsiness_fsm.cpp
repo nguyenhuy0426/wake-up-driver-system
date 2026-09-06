@@ -57,7 +57,20 @@ DriverState DrowsinessFsm::Step(const Signals& s, int64_t ts_us) {
     // Chưa từng chạy được: warm-up im lặng, đúng như thiết kế. Nhưng mất
     // calibration GIỮA ĐƯỜNG là hỏng giám sát — không được im lặng tắt còi
     // đang kêu, phải báo FAULT.
+    //
+    // Và warm-up KHÔNG vô hạn. Camera mù thì calibrator không bao giờ sẵn
+    // sàng, nên nhánh này sẽ trả kCalibrating vĩnh viễn — mà kCalibrating là
+    // một heartbeat hợp lệ: ESP32 thấy dmsd còn sống và không báo động bao
+    // giờ. Mù quá face_lost_fault_s là hỏng giám sát, y hệt mù giữa đường.
     state_ = ever_calibrated_ ? DriverState::kFault : DriverState::kCalibrating;
+    if (!s.face_found) {
+      if (face_lost_since_us_ < 0)
+        face_lost_since_us_ = (prev_ts_us >= 0) ? prev_ts_us : ts_us;
+      if ((ts_us - face_lost_since_us_) / 1e6f >= t_.face_lost_fault_s)
+        state_ = DriverState::kFault;
+    } else {
+      face_lost_since_us_ = -1;
+    }
     return state_;
   }
   ever_calibrated_ = true;

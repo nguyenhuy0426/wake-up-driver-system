@@ -164,3 +164,27 @@ TEST(Fsm, CooldownDoesNotAccrueWhileTheFaceIsMissing) {
   EXPECT_EQ(fsm.Step(s, 5'000'000), DriverState::kCritical)
       << "0s quan sát được kể từ khi mặt quay lại, chưa đủ 3s";
 }
+
+TEST(Fsm, BlindCameraDuringWarmUpIsAFaultNotEndlessCalibrating) {
+  // Camera không bao giờ thấy mặt => calibrator không bao giờ sẵn sàng. Nhánh
+  // warm-up cũ trả kCalibrating VĨNH VIỄN, mà kCalibrating là một heartbeat
+  // hợp lệ: ESP32 thấy dmsd còn sống và không bao giờ báo động. Mù 2 s là
+  // hỏng giám sát, bất kể đã hiệu chuẩn xong hay chưa.
+  dms::DrowsinessFsm fsm;
+  Signals s = Calm();
+  s.calibrated = false;
+  s.face_found = false;
+  EXPECT_EQ(fsm.Step(s, 0), DriverState::kCalibrating);
+  EXPECT_EQ(fsm.Step(s, 1'000'000), DriverState::kCalibrating);
+  EXPECT_EQ(fsm.Step(s, 2'500'000), DriverState::kFault);
+}
+
+TEST(Fsm, WarmUpStaysSilentWhileFaceIsPresent) {
+  // Ngược lại: thấy mặt mà chưa đủ mẫu baseline thì vẫn là warm-up, im lặng,
+  // dù có trôi bao lâu. Đây là đường sống của test trên.
+  dms::DrowsinessFsm fsm;
+  Signals s = Calm();
+  s.calibrated = false;
+  EXPECT_EQ(fsm.Step(s, 0), DriverState::kCalibrating);
+  EXPECT_EQ(fsm.Step(s, 30'000'000), DriverState::kCalibrating);
+}
