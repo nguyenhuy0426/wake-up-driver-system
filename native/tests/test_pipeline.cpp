@@ -191,3 +191,46 @@ TEST(SyntheticFrameSource, DrawsABrightFaceOnADarkBackground) {
   const uint8_t corner = f.y[0];
   EXPECT_GT(center, corner + 100);
 }
+
+// ---- Công bố song song qua VHAL (Task 3.6) -------------------------------
+
+namespace {
+class CountingVhal : public dms::IVhalSink {
+ public:
+  bool SetInt32(int32_t prop, int32_t, int32_t value) override {
+    if (prop == dms::kPropDrowsinessState) last_state = value;
+    ++writes;
+    return true;
+  }
+  int32_t last_state = 0;
+  int writes = 0;
+};
+}  // namespace
+
+TEST(Pipeline, PublishesStateToVhalWhenASinkIsAttached) {
+  dms::SyntheticFrameSource src(5, 30);
+  dms::FakeEngine det(FaceFound());
+  dms::FakeEngine mesh(FlatMesh());
+  dms::MemoryCanSink sink;
+  CountingVhal vhal;
+  dms::Pipeline p(&src, &det, &mesh, &sink, {});
+  p.SetVhalSink(&vhal);
+  ASSERT_TRUE(p.Start());
+  for (int i = 0; i < 5; ++i) p.Tick();
+  EXPECT_GT(vhal.writes, 0);
+  // Chưa hiệu chuẩn xong trong 5 khung: phải là ErrorState, không phải KSS.
+  EXPECT_LT(vhal.last_state, 0);
+}
+
+// VHAL chỉ có trên thiết bị; trên host và trong bench thì không có. Thiếu nó
+// không được làm vòng lặp chết.
+TEST(Pipeline, RunsFineWithNoVhalSink) {
+  dms::SyntheticFrameSource src(3, 30);
+  dms::FakeEngine det(FaceFound());
+  dms::FakeEngine mesh(FlatMesh());
+  dms::MemoryCanSink sink;
+  dms::Pipeline p(&src, &det, &mesh, &sink, {});
+  ASSERT_TRUE(p.Start());
+  for (int i = 0; i < 3; ++i) EXPECT_TRUE(p.Tick());
+  EXPECT_EQ(sink.sent().size(), 3u);
+}

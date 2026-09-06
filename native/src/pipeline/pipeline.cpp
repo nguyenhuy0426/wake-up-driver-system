@@ -129,6 +129,12 @@ void Pipeline::Publish(DriverState st, const Signals& s) {
   // Bus rớt không dừng vòng lặp: tài xế vẫn đang lái, và dmsd phải còn sống
   // để phát lại ngay khi bus lên.
   if (!sink_->Send(cfg_.can_id, buf)) ++stats_.send_failures;
+
+  // Song song với CAN: property chuẩn DDAW cho phần còn lại của xe (H15).
+  // Không cắm sink thì Publish trả false mà không làm gì — đừng đếm đó là
+  // hỏng, vì trên host vốn không có VHAL.
+  if (vhal_.sink() != nullptr && !vhal_.Publish(st, s.perclos))
+    ++stats_.vhal_failures;
 }
 
 bool Pipeline::Tick() {

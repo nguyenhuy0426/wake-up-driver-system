@@ -12,6 +12,7 @@
 #include "dms/perclos.h"
 #include "dms/thresholds.h"
 #include "dms/types.h"
+#include "dms/vhal_publisher.h"
 
 namespace dms {
 
@@ -37,6 +38,7 @@ struct PipelineStats {
   uint64_t mesh_runs = 0;
   uint64_t faces = 0;
   uint64_t send_failures = 0;
+  uint64_t vhal_failures = 0;
   float fps = 0.0f;
   DriverState state = DriverState::kCalibrating;
 };
@@ -49,6 +51,10 @@ class Pipeline {
  public:
   Pipeline(IFrameSource* src, IInferenceEngine* det, IInferenceEngine* mesh,
            ICanSink* sink, Thresholds t, PipelineConfig cfg = {});
+
+  // VHAL chỉ tồn tại trên thiết bị, nên nó là tuỳ chọn: không cắm thì
+  // pipeline vẫn chạy và chỉ phát CAN.
+  void SetVhalSink(IVhalSink* sink) { vhal_ = VhalPublisher(sink); }
 
   bool Start();
   bool Tick();   // false khi nguồn khung cạn
@@ -69,6 +75,7 @@ class Pipeline {
   Thresholds t_;
   PipelineConfig cfg_;
 
+  VhalPublisher vhal_{nullptr};
   Calibrator calib_;
   Perclos perclos_;
   DrowsinessFsm fsm_;
