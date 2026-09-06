@@ -1,5 +1,7 @@
 # build
 build/
+# build có --coverage, dựng riêng để không phá build/ thường
+build-cov/
 out/
 *.o
 *.so
