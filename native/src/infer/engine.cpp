@@ -10,6 +10,7 @@
 #include <tensorflow/lite/kernels/register.h>
 #include <tensorflow/lite/model_builder.h>
 #include <tensorflow/lite/delegates/xnnpack/xnnpack_delegate.h>
+#include <tensorflow/lite/c/common.h>
 #include <android/log.h>
 
 namespace dms {
@@ -51,9 +52,33 @@ bool TfliteEngine::Load(const std::string& path, int num_threads) {
     Release();
     return false;
   }
+  // Hợp đồng của IInferenceEngine::Invoke là (const float*, ..., float*, ...),
+  // nên model PHẢI có io float32 — trọng số INT8 thì không sao, chỉ tensor
+  // vào/ra mới quan trọng. Model io INT8 (mặc định cũ của export_int8) vẫn
+  // Load() trót lọt, rồi typed_input_tensor<float>() trả nullptr nên MỌI
+  // Invoke() trả false: daemon chạy bình thường mà không có một suy luận nào,
+  // và không có dòng log nào nói tại sao. Chặn ngay tại đây, kèm lý do.
+  const TfLiteTensor* in_t = interpreter_->input_tensor(0);
+  const TfLiteTensor* out_t = interpreter_->output_tensor(0);
+  if (in_t == nullptr || out_t == nullptr) {
+    Release();
+    return false;
+  }
+  if (in_t->type != kTfLiteFloat32 || out_t->type != kTfLiteFloat32) {
+    __android_log_print(ANDROID_LOG_ERROR, "dmsd",
+                        "%s: io tensor phai la float32 (vao=%s, ra=%s). Xuat lai "
+                        "bang export_int8(..., io_dtype=\"float32\") — trong so "
+                        "van INT8, chi io la float.",
+                        path.c_str(), TfLiteTypeGetName(in_t->type),
+                        TfLiteTypeGetName(out_t->type));
+    Release();
+    return false;
+  }
   // Kích thước tensor được chốt tại đây để Invoke() không phải tin lời gọi.
-  in_elems_ = interpreter_->input_tensor(0)->bytes / sizeof(float);
-  out_elems_ = interpreter_->output_tensor(0)->bytes / sizeof(float);
+  // `bytes` là byte thật của tensor; chia cho sizeof(float) chỉ đúng vì hai
+  // dòng trên đã bảo đảm tensor là float32.
+  in_elems_ = in_t->bytes / sizeof(float);
+  out_elems_ = out_t->bytes / sizeof(float);
   return true;
 }
 

@@ -477,8 +477,12 @@ conv = tf.lite.TFLiteConverter.from_keras_model(model)
 conv.optimizations = [tf.lite.Optimize.DEFAULT]          # full-integer PTQ
 conv.representative_dataset = representative_dataset
 conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-conv.inference_input_type  = tf.int8                      # no dequant round-trip on device
-conv.inference_output_type = tf.int8
+# LỖI ĐÃ BIẾT — ĐỪNG CHÉP 2 DÒNG DƯỚI. Bản chạy thật là
+# ml/src/dms_ml/export/tflite_int8.py với io_dtype="float32": hợp đồng
+# IInferenceEngine::Invoke là (const float*, …, float*, …), model io INT8 vẫn
+# Load() được rồi typed_input_tensor<float>() trả nullptr → mọi Invoke() false.
+conv.inference_input_type  = tf.int8                      # SAI cho dmsd
+conv.inference_output_type = tf.int8                      # SAI cho dmsd
 tfl = conv.convert()
 open("eye_state_int8.tflite", "wb").write(tfl)
 
