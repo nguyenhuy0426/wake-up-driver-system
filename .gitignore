@@ -4,7 +4,13 @@ out/
 *.o
 *.so
 *.a
+# Artifact model từ Kaggle — nhị phân, sinh lại được bằng notebook.
+# metrics.json và SHA256SUMS.json thì KHÔNG chặn: metrics.json chứa
+# int8_threshold_from_val mà native C++ phải đọc (ngưỡng triển khai KHÔNG
+# phải 0.5), còn SHA256SUMS.json neo đúng bộ nhị phân đã sinh ra nó.
 native/models/*.tflite
+native/models/*.onnx
+native/models/*.pt
 # python
 __pycache__/
 *.pyc

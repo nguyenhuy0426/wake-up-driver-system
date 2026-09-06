@@ -1,0 +1,112 @@
+{
+  "seed": 0,
+  "batch": 128,
+  "epochs": 25,
+  "val_frac": 0.15,
+  "test_frac": 0.15,
+  "split": "by_subject, 3 fold (train / val=chọn ngưỡng + early stop / test=báo cáo)",
+  "reported_on": "test",
+  "plateau_tol": 0.01,
+  "note_ci": "int8_drop_ci95 = khoảng tin cậy 95% của độ tụt F1 (FP32 - INT8), bootstrap ghép cặp trên fold test. Cổng chỉ FAIL khi cận dưới vượt 0.02 — dưới đó thì fold test quá nhỏ để kết luận.",
+  "tflite_io_dtype": "float32",
+  "note_io": "Trọng số INT8, tensor vào/ra float32 — khớp hợp đồng IInferenceEngine::Invoke(const float*, ...) của native C++.",
+  "augmentation": "train: lật ngang, xoay ±12°, co giãn ±8%, dịch ±6%, tương phản 0.75-1.25, độ sáng ±25 (val/test: không)",
+  "datasets": {
+    "eye_mrl_ir": {
+      "root": "/kaggle/input/mrl-eye-dataset",
+      "folds": {
+        "train": {
+          "n": 60098,
+          "subjects": 26,
+          "positive": 32480,
+          "positive_frac": 0.5405
+        },
+        "val": {
+          "n": 14408,
+          "subjects": 5,
+          "positive": 6600,
+          "positive_frac": 0.4581
+        },
+        "test": {
+          "n": 10392,
+          "subjects": 6,
+          "positive": 3872,
+          "positive_frac": 0.3726
+        }
+      },
+      "note": "IR — chỉ dataset phụ, không đại diện RGB (ADR-0003)"
+    },
+    "yawn_yawdd": {
+      "root": "/kaggle/input/datasets/halovie2412/yawdd-mouth-crops",
+      "folds": {
+        "train": {
+          "n": 2922,
+          "subjects": 63,
+          "positive": 816,
+          "positive_frac": 0.2793
+        },
+        "val": {
+          "n": 720,
+          "subjects": 13,
+          "positive": 216,
+          "positive_frac": 0.3
+        },
+        "test": {
+          "n": 642,
+          "subjects": 14,
+          "positive": 180,
+          "positive_frac": 0.2804
+        }
+      },
+      "note": "Crop miệng chọn theo MAR từng video (tools/yawdd_make_crops.py)"
+    }
+  },
+  "eye_state": {
+    "min_f1": 0.9,
+    "fp32_val_threshold_tuned_on_itself": {
+      "f1": 0.9613610586011342,
+      "threshold": 0.24205294251441956,
+      "precision": 0.9595471698113207,
+      "recall": 0.9631818181818181
+    },
+    "fp32_test": {
+      "f1": 0.9263413974861467,
+      "threshold": 0.24205294251441956,
+      "precision": 0.9716472923164162,
+      "recall": 0.8850723140495868
+    },
+    "int8_test_f1": 0.9256243213897937,
+    "int8_threshold_from_val": 0.2526875780102796,
+    "int8_drop_ci95": {
+      "mean": 0.0007095011258593884,
+      "lo": -0.001056822318763037,
+      "hi": 0.002531454365009399
+    },
+    "gate_pass": true,
+    "gate_msg": "PASS (FP32 0.926 -> INT8 0.926) [KTC95% -0.001..+0.003]: F1 FP32 0.926 >= sàn 0.900, tụt 0.001 <= 0.020"
+  },
+  "yawn": {
+    "min_f1": 0.75,
+    "fp32_val_threshold_tuned_on_itself": {
+      "f1": 0.9698375870069605,
+      "threshold": 0.35452044010162354,
+      "precision": 0.9720930232558139,
+      "recall": 0.9675925925925926
+    },
+    "fp32_test": {
+      "f1": 0.9312169312169312,
+      "threshold": 0.35452044010162354,
+      "precision": 0.8888888888888888,
+      "recall": 0.9777777777777777
+    },
+    "int8_test_f1": 0.9259259259259259,
+    "int8_threshold_from_val": 0.13596693720851,
+    "int8_drop_ci95": {
+      "mean": 0.005041133088250379,
+      "lo": -0.007604433965878471,
+      "hi": 0.018624178814082994
+    },
+    "gate_pass": true,
+    "gate_msg": "PASS (FP32 0.931 -> INT8 0.926) [KTC95% -0.008..+0.019]: F1 FP32 0.931 >= sàn 0.750, tụt 0.005 <= 0.020"
+  }
+}

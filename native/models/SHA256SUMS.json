@@ -1,0 +1,30 @@
+{
+  "eye_state.onnx": {
+    "bytes": 133516,
+    "sha256": "3223e475329186a4add1d9a9f1e09a453f3ec251930b3292525a0c66e2b7521e"
+  },
+  "eye_state_best.pt": {
+    "bytes": 141210,
+    "sha256": "720af46dd98e264bb1f9e3d17b670013c20da661dd63fec0a9407d40bcd9d8b2"
+  },
+  "eye_state_int8.tflite": {
+    "bytes": 40792,
+    "sha256": "acebbf63a9135a66d542a55283b0db1c40e0817071d71091919353d22f59a28f"
+  },
+  "metrics.json": {
+    "bytes": 3586,
+    "sha256": "41aa3b239101ce45da48d4bb96a67c1d732c48eba7fadc9bb1f1bfecc72d5908"
+  },
+  "yawn.onnx": {
+    "bytes": 8870276,
+    "sha256": "738b811d0d42f067b8cb57e160e2a34fda962ac1e6e061fc454ef78a451358e4"
+  },
+  "yawn_best.pt": {
+    "bytes": 9145978,
+    "sha256": "61a5637a94c9264d15356523b0f9ea1d124bcdd5d4c0675d297a5a05df2ca3ca"
+  },
+  "yawn_int8.tflite": {
+    "bytes": 2698768,
+    "sha256": "bc6ae41f83892fdb9e390d2594ae7d465b5a7d024f0fc5ba7b6cecc7e438a755"
+  }
+}
