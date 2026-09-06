@@ -38,3 +38,26 @@ def build_manifest(root: Path, labeler: Callable[[Path], int],
     if not files:
         raise FileNotFoundError(f"Không tìm thấy ảnh nào dưới {root}")
     return [Sample(str(p), labeler(p), subject_of(p)) for p in files]
+
+def check_class_balance(folds: dict[str, list[Sample]]) -> None:
+    """Chặn sớm khi một fold rỗng hoặc mất trắng một lớp.
+
+    Chia theo subject có thể dồn hết mẫu dương về một fold — điều này xảy ra
+    thật khi số subject nhỏ. Hậu quả đến muộn và khó đọc: val toàn nhãn âm thì
+    `best_f1_threshold` nổ giữa epoch 1, còn test toàn nhãn âm thì F1 = 0 và
+    trông y hệt một model hỏng. Rẻ hơn nhiều nếu phát hiện ngay lúc chia.
+
+    Raises:
+        ValueError: nêu tên fold có vấn đề và lớp bị thiếu.
+    """
+    for name, samples in folds.items():
+        if not samples:
+            raise ValueError(f"fold {name!r} rỗng — kiểm tra lại val_frac và số subject")
+        labels = {s.label for s in samples}
+        missing = {0, 1} - labels
+        if missing:
+            raise ValueError(
+                f"fold {name!r} không có mẫu nào của lớp {sorted(missing)} "
+                f"({len(samples)} mẫu, toàn lớp {sorted(labels)}). Đổi seed hoặc "
+                f"val_frac để chia lại theo subject."
+            )

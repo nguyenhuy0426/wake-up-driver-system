@@ -62,3 +62,44 @@ def test_mrl_refuses_a_manifest_missing_a_whole_class(tmp_path):
 def test_build_manifest_reports_the_root_it_found_nothing_under(tmp_path):
     with pytest.raises(FileNotFoundError, match=str(tmp_path)):
         build_manifest(tmp_path, lambda p: 0, lambda p: "s0")
+
+
+def test_mrl_names_the_file_it_could_not_parse(tmp_path):
+    # Tên tệp không đúng định dạng gốc -> `stem.split("_")[4]` ném IndexError
+    # trần trụi, không nhắc tệp nào trong 84.898 ảnh. Với các bản mirror đổi tên
+    # trên Kaggle đó là một cuộc truy tìm mù.
+    (tmp_path / "s0001").mkdir()
+    (tmp_path / "s0001" / "khong-dung-dinh-dang.png").write_bytes(b"x")
+    with pytest.raises(ValueError, match="khong-dung-dinh-dang.png"):
+        mrl_eye.load(tmp_path)
+
+
+def test_mrl_rejects_a_non_binary_eye_state_field(tmp_path):
+    (tmp_path / "s0001").mkdir()
+    (tmp_path / "s0001" / "s0001_00001_0_0_7_0_0_01.png").write_bytes(b"x")
+    with pytest.raises(ValueError, match="0 hoặc 1"):
+        mrl_eye.load(tmp_path)
+
+
+from dms_ml.datasets.manifest import check_class_balance
+
+
+def test_class_balance_flags_a_fold_that_lost_a_whole_class():
+    # Chia theo subject có thể dồn hết mẫu dương về một fold. Val toàn nhãn âm
+    # thì best_f1_threshold nổ ở giữa epoch 1; test toàn nhãn âm thì F1 = 0 và
+    # trông như model hỏng. Phải phát hiện ngay lúc chia, trước khi train.
+    train = [Sample("a.png", 1, "s0"), Sample("b.png", 0, "s0")]
+    val = [Sample("c.png", 0, "s1"), Sample("d.png", 0, "s1")]
+    with pytest.raises(ValueError, match="val"):
+        check_class_balance({"train": train, "val": val})
+
+
+def test_class_balance_accepts_folds_that_all_have_both_classes():
+    train = [Sample("a.png", 1, "s0"), Sample("b.png", 0, "s0")]
+    val = [Sample("c.png", 1, "s1"), Sample("d.png", 0, "s1")]
+    check_class_balance({"train": train, "val": val})     # không được ném
+
+
+def test_class_balance_rejects_an_empty_fold():
+    with pytest.raises(ValueError, match="test"):
+        check_class_balance({"test": []})
