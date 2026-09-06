@@ -72,3 +72,30 @@ def test_evaluate_surfaces_a_broken_val_set_instead_of_inventing_a_threshold():
 
     with pytest.raises(ValueError):
         evaluate(model, loader, "cpu")
+
+
+def test_evaluate_honours_a_threshold_chosen_elsewhere():
+    # Ngưỡng phải chọn trên val rồi ÁP vào test. Nếu evaluate() luôn tự quét lại
+    # trên chính tập đang đo, F1 báo cáo là con số đã được tối ưu trên tập đó —
+    # lạc quan hơn thực tế, và cổng chất lượng gác trên một số ảo.
+    model = _fixed_linear(1.0, 0.0)
+    loader = [_batch([4.0, 3.0, -3.0, -4.0], [1, 1, 0, 0])]
+
+    swept = evaluate(model, loader, "cpu")
+    fixed = evaluate(model, loader, "cpu", threshold=0.98)
+
+    assert fixed["threshold"] == pytest.approx(0.98)
+    assert fixed["f1"] < swept["f1"], "ngưỡng cố định phải thực sự được dùng"
+    # sigmoid(4)=0.982 vượt ngưỡng, sigmoid(3)=0.953 thì không -> bắt được 1/2.
+    assert fixed["recall"] == pytest.approx(0.5)
+
+
+def test_evaluate_with_a_fixed_threshold_works_on_a_val_set_with_no_positives():
+    # Fold test có thể không có mẫu dương (chia theo subject). Với ngưỡng đã
+    # chốt từ val thì vẫn đo được precision/recall, không cần quét gì cả.
+    model = _fixed_linear(1.0, 0.0)
+    loader = [_batch([-4.0, -3.0], [0, 0])]
+
+    m = evaluate(model, loader, "cpu", threshold=0.5)
+
+    assert m["f1"] == 0.0 and m["threshold"] == pytest.approx(0.5)
