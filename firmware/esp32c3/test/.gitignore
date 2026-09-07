@@ -2,3 +2,5 @@
 test_dms_codec
 test_watchdog
 test_alert
+test_rx_gate
+test_boot
