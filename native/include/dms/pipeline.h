@@ -71,7 +71,8 @@ class Pipeline {
   void MaybeDetect(const Frame& f);
   bool RunMesh(const Frame& f);
   Signals Measure(const Frame& f);
-  void Publish(DriverState st, const Signals& s);
+  void Publish(DriverState st, const Signals& s, int64_t ts_us);
+  void PublishVhal(DriverState st, const Signals& s, int64_t ts_us);
 
   IFrameSource* src_;
   IInferenceEngine* det_;
@@ -89,6 +90,8 @@ class Pipeline {
   std::vector<float> det_in_, mesh_in_, mesh_out_;
   Rect face_{0, 0, 0, 0};
   bool has_face_ = false;
+  // Sức khoẻ CAN là kết quả lần Send gần nhất, không phải "sink != null".
+  bool can_ok_ = true;
   uint8_t seq_;
   int64_t prev_ts_us_ = -1;
 };

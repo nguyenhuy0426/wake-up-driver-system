@@ -47,6 +47,9 @@ bool Pipeline::Start() {
 }
 
 void Pipeline::Stop() {
+  // Khai "không biết" TRƯỚC khi đóng: nếu không, giá trị KSS cuối cùng nằm
+  // lại trong property store và cụm đồng hồ hiển thị nó mãi mãi.
+  if (vhal_.sink() != nullptr) vhal_.PublishUnknown(prev_ts_us_ < 0 ? 0 : prev_ts_us_);
   src_->Close();
   sink_->Close();
 }
@@ -123,7 +126,7 @@ Signals Pipeline::Measure(const Frame& f) {
   return s;
 }
 
-void Pipeline::Publish(DriverState st, const Signals& s) {
+void Pipeline::Publish(DriverState st, const Signals& s, int64_t ts_us) {
   DmsPayload p;
   p.state = st;
   p.perclos_pct = EncodePerclos(s.perclos);
@@ -139,13 +142,34 @@ void Pipeline::Publish(DriverState st, const Signals& s) {
   Encode(p, cfg_.can_id, buf);
   // Bus rớt không dừng vòng lặp: tài xế vẫn đang lái, và dmsd phải còn sống
   // để phát lại ngay khi bus lên.
-  if (!sink_->Send(cfg_.can_id, buf)) ++stats_.send_failures;
+  can_ok_ = sink_->Send(cfg_.can_id, buf);
+  if (!can_ok_) ++stats_.send_failures;
 
-  // Song song với CAN: property chuẩn DDAW cho phần còn lại của xe (H15).
-  // Không cắm sink thì Publish trả false mà không làm gì — đừng đếm đó là
-  // hỏng, vì trên host vốn không có VHAL.
-  if (vhal_.sink() != nullptr && !vhal_.Publish(st, s.perclos))
-    ++stats_.vhal_failures;
+  PublishVhal(st, s, ts_us);
+}
+
+// Song song với CAN: property chuẩn DDAW cho phần còn lại của xe (H15), cộng
+// property vendor mang sức khoẻ cho ứng dụng (DMS-08). Không cắm sink thì
+// không làm gì — đừng đếm đó là hỏng, vì trên host vốn không có VHAL.
+void Pipeline::PublishVhal(DriverState st, const Signals& s, int64_t ts_us) {
+  if (vhal_.sink() == nullptr) return;
+  if (!vhal_.Publish(st, s.perclos, ts_us)) ++stats_.vhal_failures;
+
+  DmsStatus h;
+  // Đang ở trong Tick, ngay sau một NextFrame thành công: khung có về thật.
+  h.camera_ok = true;
+  // Sức khoẻ SUY LUẬN, không phải sức khoẻ bbox: mesh phải ra được EAR dùng
+  // được thì chuỗi detector→mesh mới thực sự chạy (cùng lý lẽ với DMS-01).
+  h.inference_ok = s.measurement_valid;
+  h.can_ok = can_ok_;
+  h.calibrated = s.calibrated;
+  // Chưa hiệu chuẩn xong thì PERCLOS là KHÔNG BIẾT, không phải 0%.
+  h.perclos = s.calibrated ? s.perclos : -1.0f;
+  h.fps = stats_.fps;
+  h.frames = stats_.frames;
+  h.send_failures = stats_.send_failures;
+  h.vhal_failures = stats_.vhal_failures;
+  if (!vhal_.PublishStatus(h, ts_us)) ++stats_.vhal_failures;
 }
 
 bool Pipeline::Tick() {
@@ -156,7 +180,7 @@ bool Pipeline::Tick() {
   MaybeDetect(f);
   const Signals s = Measure(f);
   stats_.state = fsm_.Step(s, f.ts_us);
-  Publish(stats_.state, s);
+  Publish(stats_.state, s, f.ts_us);
   return true;
 }
 

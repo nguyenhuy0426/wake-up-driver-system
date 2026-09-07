@@ -7,6 +7,7 @@
 #include "dms/memory_sink.h"
 #include "dms/pipeline.h"
 #include "dms/synthetic_source.h"
+#include "fake_vhal.h"
 
 namespace {
 
@@ -195,32 +196,82 @@ TEST(SyntheticFrameSource, DrawsABrightFaceOnADarkBackground) {
 
 // ---- Công bố song song qua VHAL (Task 3.6) -------------------------------
 
-namespace {
-class CountingVhal : public dms::IVhalSink {
- public:
-  bool SetInt32(int32_t prop, int32_t, int32_t value) override {
-    if (prop == dms::kPropDrowsinessState) last_state = value;
-    ++writes;
-    return true;
-  }
-  int32_t last_state = 0;
-  int writes = 0;
-};
-}  // namespace
+using dms_test::FakeVhal;
 
 TEST(Pipeline, PublishesStateToVhalWhenASinkIsAttached) {
   dms::SyntheticFrameSource src(5, 30);
   dms::FakeEngine det(FaceFound());
   dms::FakeEngine mesh(FlatMesh());
   dms::MemoryCanSink sink;
-  CountingVhal vhal;
+  FakeVhal vhal;
   dms::Pipeline p(&src, &det, &mesh, &sink, {});
   p.SetVhalSink(&vhal);
   ASSERT_TRUE(p.Start());
   for (int i = 0; i < 5; ++i) p.Tick();
-  EXPECT_GT(vhal.writes, 0);
+  ASSERT_FALSE(vhal.writes.empty());
+  EXPECT_EQ(vhal.writes[0].prop, dms::kPropDrowsinessState);
   // Chưa hiệu chuẩn xong trong 5 khung: phải là ErrorState, không phải KSS.
-  EXPECT_LT(vhal.last_state, 0);
+  EXPECT_LT(vhal.writes[0].value, 0);
+}
+
+// DMS-08: ứng dụng phải đọc được sức khoẻ camera/suy luận/CAN/hiệu chuẩn,
+// mà hai property DDAW chuẩn không có chỗ chứa những thứ đó.
+TEST(Pipeline, PublishesHealthStatusToTheVendorProperty) {
+  dms::SyntheticFrameSource src(5, 30);
+  dms::FakeEngine det(FaceFound());
+  dms::FakeEngine mesh(FlatMesh());
+  dms::MemoryCanSink sink;
+  FakeVhal vhal;
+  dms::Pipeline p(&src, &det, &mesh, &sink, {});
+  p.SetVhalSink(&vhal);
+  ASSERT_TRUE(p.Start());
+  for (int i = 0; i < 5; ++i) p.Tick();
+
+  ASSERT_FALSE(vhal.vec_writes.empty());
+  EXPECT_EQ(vhal.vec_writes[0].prop, dms::kPropDmsStatus);
+  ASSERT_EQ(vhal.vec_writes[0].values.size(), dms::kDmsStatusFields);
+  const int32_t flags = vhal.vec_writes[0].values[0];
+  EXPECT_NE(flags & dms::kFlagCameraOk, 0) << "khung đang về thì camera là OK";
+  EXPECT_NE(flags & dms::kFlagCanOk, 0) << "MemoryCanSink không bao giờ hỏng";
+  EXPECT_EQ(flags & dms::kFlagCalibrated, 0) << "5 khung chưa đủ hiệu chuẩn";
+  EXPECT_EQ(vhal.vec_writes[0].values[1], dms::kPerclosUnknown);
+}
+
+TEST(Pipeline, StatusReportsCanAsDownWhenTheBusIsDown) {
+  dms::SyntheticFrameSource src(5, 30);
+  dms::FakeEngine det(FaceFound());
+  dms::FakeEngine mesh(FlatMesh());
+  dms::MemoryCanSink sink;
+  FakeVhal vhal;
+  dms::Pipeline p(&src, &det, &mesh, &sink, {});
+  p.SetVhalSink(&vhal);
+  ASSERT_TRUE(p.Start());
+  sink.Close();  // bus rớt trước khung đầu tiên
+  for (int i = 0; i < 5; ++i) p.Tick();
+  ASSERT_FALSE(vhal.vec_writes.empty());
+  EXPECT_EQ(vhal.vec_writes[0].values[0] & dms::kFlagCanOk, 0);
+}
+
+// dmsd thoát mà để lại KSS cuối cùng trong property store thì cụm đồng hồ sẽ
+// hiển thị số đó mãi mãi, không cách nào biết nguồn đã chết.
+TEST(Pipeline, StopAnnouncesUnknownSoStaleStateCannotLookHealthy) {
+  dms::SyntheticFrameSource src(5, 30);
+  dms::FakeEngine det(FaceFound());
+  dms::FakeEngine mesh(FlatMesh());
+  dms::MemoryCanSink sink;
+  FakeVhal vhal;
+  dms::Pipeline p(&src, &det, &mesh, &sink, {});
+  p.SetVhalSink(&vhal);
+  ASSERT_TRUE(p.Start());
+  for (int i = 0; i < 5; ++i) p.Tick();
+  vhal.writes.clear();
+  p.Stop();
+
+  ASSERT_EQ(vhal.writes.size(), 2u);
+  EXPECT_EQ(vhal.writes[0].prop, dms::kPropDrowsinessState);
+  EXPECT_EQ(vhal.writes[0].value, dms::kErrOther);
+  EXPECT_EQ(vhal.writes[1].prop, dms::kPropDrowsinessWarning);
+  EXPECT_EQ(vhal.writes[1].value, dms::kErrOther);
 }
 
 // VHAL chỉ có trên thiết bị; trên host và trong bench thì không có. Thiếu nó

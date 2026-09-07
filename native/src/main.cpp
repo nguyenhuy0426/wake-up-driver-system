@@ -20,6 +20,7 @@
 #include "dms/socketcan_sink.h"
 #include "dms/synthetic_source.h"
 #include "dms/thresholds.h"
+#include "dms/vehicle_aidl_sink.h"
 #if defined(DMS_WITH_TFLITE)
 #include "dms/engine.h"
 #endif
@@ -117,12 +118,13 @@ void RunLoop(dms::Pipeline* pipe, dms::DropLatePacer* pacer) {
 void LogExit(const dms::PipelineStats& s, uint64_t dropped) {
   std::fprintf(stderr,
                "dmsd: thoát — frames=%llu det=%llu mesh=%llu faces=%llu "
-               "send_fail=%llu dropped=%llu fps=%.1f state=%u\n",
+               "send_fail=%llu vhal_fail=%llu dropped=%llu fps=%.1f state=%u\n",
                static_cast<unsigned long long>(s.frames),
                static_cast<unsigned long long>(s.detector_runs),
                static_cast<unsigned long long>(s.mesh_runs),
                static_cast<unsigned long long>(s.faces),
                static_cast<unsigned long long>(s.send_failures),
+               static_cast<unsigned long long>(s.vhal_failures),
                static_cast<unsigned long long>(dropped), s.fps,
                static_cast<unsigned>(s.state));
 }
@@ -158,6 +160,17 @@ int Run(const dms::Options& o) {
     std::fprintf(stderr, "dmsd: pipeline không khởi động được\n");
     sink->Close();
     return 5;
+  }
+
+  // DMS-08: nối VHAL nếu có. Không có thì chạy tiếp ở chế độ chỉ CAN —
+  // nhưng phải nói ra, vì "im lặng và vẫn chạy" chính là cách một cụm đồng
+  // hồ trống trơn trông giống hệt một hệ thống khoẻ mạnh.
+  dms::VehicleAidlSink vhal;
+  if (vhal.Connect()) {
+    pipe.SetVhalSink(&vhal);
+    std::fprintf(stderr, "dmsd: đã nối VHAL, công bố DDAW + DMS_STATUS\n");
+  } else {
+    std::fprintf(stderr, "dmsd: không nối được VHAL — chỉ phát CAN\n");
   }
 
   dms::DropLatePacer pacer(o.fps);
