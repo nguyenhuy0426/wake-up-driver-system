@@ -31,10 +31,15 @@ init_daemon_domain(dmsd)
 # ioctl(SIOCGIFINDEX) trên chính socket đó, bind(sockaddr_can),
 # setsockopt(CAN_RAW_FILTER) và send().
 #
-# Không có `read`: sink chỉ phát, và nó đặt bộ lọc rỗng đúng để không nhận gì.
-# Nếu sau này thêm việc đọc error frame (CAN_RAW_ERR_FILTER) để phát hiện
-# bus-off thì phải thêm `read` ở đây — thiếu nó, recv() trả EACCES.
+# ioctl PHẢI đi kèm allowxperm danh sách trắng: allow mang `ioctl` mà không
+# có allowxperm nào là cấp TOÀN DẢI 0x0–0xFFFF, và sepolicy_tests/secilc
+# chặn ngay lúc build qua hai neverallowx trong private/domain.te:
+#   :601  neverallowxperm * *:{ ... socket_class_set ... } ioctl { 0 }
+#   :605  neverallowxperm domain domain:socket_class_set ioctl { SIOCATMARK }
+# socketcan_sink.cpp dùng đúng MỘT ioctl — SIOCGIFINDEX (0x8933) để tra
+# if_index trước bind() — và khuôn này y hệt hal_can_socketcan.te.
 allow dmsd self:can_socket { create bind write getattr setopt getopt ioctl };
+allowxperm dmsd self:can_socket ioctl SIOCGIFINDEX;
 
 # --- VHAL ---------------------------------------------------------------
 # Công bố DRIVER_DROWSINESS_ATTENTION_STATE/_WARNING (289411098 / 289411100).
