@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Bố cục cố tình phẳng và to chữ: đây là màn hình chẩn đoán trên xe, đọc
+  lướt trong lúc xe đang chạy, không phải một app điện thoại.
+
+  Mọi ô giá trị khởi tạo bằng @string/unknown chứ không phải chuỗi rỗng hay
+  "0": trước khi event đầu tiên về, ta THẬT SỰ không biết — và một màn hình
+  toàn số 0 lúc dmsd chưa chạy là đúng loại nói dối mà DMS-08 cấm.
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="24dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/hdr_state"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:text="@string/unknown"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_state_age"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/never"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/tv_warning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="12dp"
+            android:text="@string/unknown"
+            android:textSize="24sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingTop="28dp"
+            android:text="@string/hdr_health"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_camera"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/tv_inference"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/tv_can"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/tv_calibration"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingTop="28dp"
+            android:text="@string/hdr_metrics"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_perclos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/tv_fps"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/tv_frames"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/tv_can_fail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/tv_vhal_fail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/unknown"
+            android:textSize="18sp" />
+    </LinearLayout>
+</ScrollView>

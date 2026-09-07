@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DMS Monitor</string>
+
+    <string name="hdr_state">Trạng thái tài xế</string>
+    <string name="hdr_health">Sức khoẻ hệ thống</string>
+    <string name="hdr_metrics">Số đo</string>
+
+    <string name="lbl_warning">Cảnh báo</string>
+    <string name="lbl_camera">Camera</string>
+    <string name="lbl_inference">Suy luận</string>
+    <string name="lbl_can">CAN</string>
+    <string name="lbl_calibration">Hiệu chuẩn</string>
+    <string name="lbl_perclos">PERCLOS</string>
+    <string name="lbl_fps">FPS</string>
+    <string name="lbl_frames">Khung đã xử lý</string>
+    <string name="lbl_can_fail">Lỗi gửi CAN</string>
+    <string name="lbl_vhal_fail">Lỗi ghi VHAL</string>
+
+    <string name="unknown">KHÔNG BIẾT</string>
+    <string name="fault">HỎNG</string>
+    <string name="ok">OK</string>
+    <string name="down">MẤT</string>
+    <string name="calibrating">ĐANG HIỆU CHUẨN</string>
+    <!-- Lý do KHÔNG BIẾT: phân biệt "dmsd im lặng" với "CarService chưa lên"
+         với "app không có quyền" — ba nguyên nhân khác nhau, ba cách sửa khác
+         nhau, nên không được gộp thành một dấu gạch ngang. -->
+    <string name="car_unavailable">CarService chưa sẵn sàng</string>
+    <string name="no_permission">Thiếu quyền đọc property</string>
+    <string name="stale">DỮ LIỆU CŨ</string>
+    <string name="never">chưa từng nhận</string>
+    <string name="age_seconds">%1$d giây trước</string>
+</resources>

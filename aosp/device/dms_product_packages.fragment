@@ -13,7 +13,9 @@ PRODUCT_PACKAGES += \
     dmsd \
     dms_metrics_json \
     dms_eyestate_tflite \
-    dms_yawn_tflite
+    dms_yawn_tflite \
+    dms_vhal_override_json \
+    DmsMonitor
 
 # Detector BlazeFace và lưới landmark chưa có trong native/models/, nên hai
 # gói dưới đây còn đóng — mở CÙNG LÚC với hai khối prebuilt_etc tương ứng
@@ -22,3 +24,18 @@ PRODUCT_PACKAGES += \
 #     dms_facemesh_tflite
 
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += device/brcm/rpi4/dms/sepolicy
+
+# DMS-08: kênh ghi VHAL.
+#
+# dmsd ghi DRIVER_DROWSINESS_ATTENTION_STATE/_WARNING, nhưng AIDL V3 chú thích
+# hai property đó là READ, và DefaultVehicleHal::checkPermissionHelper chặn ghi
+# dựa THUẦN vào access mode trong config. Trên rpi4, dmsd CHÍNH LÀ backend sinh
+# ra giá trị đó, nên hai property được khai lại READ_WRITE bằng file override
+# dms_vhal_override_json (cài vào /vendor/etc/automotive/vhaloverride/).
+#
+# FakeVehicleHardware chỉ đọc thư mục override khi property này bật, và nó đọc
+# SAU thư mục config mặc định — thứ tự đó là lý do override có tác dụng.
+# Không có dòng dưới đây thì file JSON vẫn được cài nhưng KHÔNG BAO GIỜ được
+# nạp, và mọi lần setValues của dmsd trả ACCESS_DENIED trong im lặng.
+PRODUCT_VENDOR_PROPERTIES += \
+    persist.vendor.vhal_init_value_override=true

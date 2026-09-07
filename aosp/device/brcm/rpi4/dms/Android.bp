@@ -25,6 +25,19 @@ cc_binary {
         // biên dịch thành stub), nên TfLiteXNNPackDelegateCreate không có
         // để link. Xem native/src/infer/engine.cpp.
         "-DDMS_WITH_TFLITE=1",
+        // DMS-08: bật VehicleAidlSink. Trên host, native/src/vhal/
+        // vehicle_aidl_sink.cpp tự rút về stub trả false, nên CMake không
+        // cần biết gì về AIDL; ở đây thì ngược lại, nó là bản thật.
+        "-DDMS_WITH_VHAL=1",
+    ],
+
+    // Đúng bộ mà hardware/interfaces/automotive/vehicle/Android.bp gọi là
+    // VehicleHalInterfaceDefaults-V3. KHÔNG dùng defaults đó trực tiếp: nó
+    // nằm trong namespace Soong của hardware/interfaces và dmsd là module
+    // của device/, nên chép hai dòng ra đây là cách ít ràng buộc nhất.
+    static_libs: [
+        "android.hardware.automotive.vehicle-V3-ndk",
+        "android.hardware.automotive.vehicle.property-V4-ndk",
     ],
 
     // libtflite là cc_library_shared trong external/tensorflow, KHÔNG phải
@@ -33,6 +46,9 @@ cc_binary {
     shared_libs: [
         "libtflite",
         "liblog",
+        // AServiceManager_checkService / ABinderProcess_startThreadPool /
+        // ndk::SharedRefBase — xem native/src/vhal/vehicle_aidl_sink.cpp.
+        "libbinder_ndk",
     ],
     // libtflite lấy header qua header_libs chứ không export, nên module
     // dùng nó phải tự khai lại.
@@ -91,3 +107,18 @@ prebuilt_etc {
 //     sub_dir: "dms/models",
 //     filename: "face_mesh.tflite",
 // }
+
+// Khai lại DDAW_STATE/_WARNING thành READ_WRITE và thêm property vendor
+// DMS_STATUS (0x21410F00). Đi vào PHÂN VÙNG VENDOR: FakeVehicleHardware đọc
+// đường dẫn tuyệt đối /vendor/etc/automotive/vhaloverride/, nên `vendor:
+// true` là bắt buộc — thiếu nó tệp nằm ở /system/etc và không ai đọc.
+//
+// Chỉ có hiệu lực khi persist.vendor.vhal_init_value_override=true; sysprop
+// đó được đặt trong dms_product_packages.fragment.
+prebuilt_etc {
+    name: "dms_vhal_override_json",
+    src: "vhal/dms_vhal_override.json",
+    sub_dir: "automotive/vhaloverride",
+    filename: "dms_vhal_override.json",
+    vendor: true,
+}

@@ -1,0 +1,99 @@
+{
+    "_comment": [
+        "aosp/device/brcm/rpi4/dms/vhal/dms_vhal_override.json",
+        "",
+        "Cài vào /vendor/etc/automotive/vhaloverride/ và CHỈ được nạp khi",
+        "persist.vendor.vhal_init_value_override=true (xem",
+        "FakeVehicleHardware::UseOverrideConfigDir; sysprop được đặt trong",
+        "dms_product_packages.fragment).",
+        "",
+        "Vì sao cần tệp này: DRIVER_DROWSINESS_ATTENTION_STATE/_WARNING được",
+        "chú thích READ trong AIDL V3, nên DefaultProperties.json thừa hưởng",
+        "access=READ và DefaultVehicleHal::checkPermissionHelper từ chối MỌI",
+        "setValues lên chúng. Trên xe thật, giá trị đến từ backend của hãng ở",
+        "phía dưới HAL; rpi4 không có backend đó — dmsd CHÍNH LÀ backend. Kênh",
+        "được kiểm soát mà AOSP có sẵn cho tình huống này là khai lại config",
+        "ở thư mục override, nên dmsd ghi qua IVehicle::setValues, giá trị vào",
+        "VehiclePropertyStore và phát property event thật cho CarService.",
+        "",
+        "loadPropConfigsFromDir gán ĐÈ nguyên cả ConfigDeclaration theo propId",
+        "((*configsByPropId)[propId] = ...), không trộn trường. Vì thế mọi thứ",
+        "của bản gốc (defaultValue, areas, supportedEnumValues) phải được chép",
+        "lại đầy đủ ở đây, nếu không chúng biến mất.",
+        "",
+        "Một property sai làm HỎNG CẢ TỆP (parseJsonConfig gom errors rồi trả",
+        "Error), và khi đó FakeVehicleHardware chỉ ghi ALOGE rồi bỏ qua tệp —",
+        "im lặng. Kiểm bằng logcat: 'loading properties from /vendor/etc/",
+        "automotive/vhaloverride/'."
+    ],
+    "properties": [
+        {
+            "property": "VehicleProperty::DRIVER_DROWSINESS_ATTENTION_STATE",
+            "access": "VehiclePropertyAccess::READ_WRITE",
+            "changeMode": "VehiclePropertyChangeMode::ON_CHANGE",
+            "defaultValue": {
+                "int32Values": [
+                    "ErrorState::OTHER_ERROR_STATE"
+                ]
+            },
+            "areas": [
+                {
+                    "areaId": 0,
+                    "access": "VehiclePropertyAccess::READ_WRITE",
+                    "supportedEnumValues": [
+                        "ErrorState::OTHER_ERROR_STATE",
+                        "ErrorState::NOT_AVAILABLE_DISABLED",
+                        "ErrorState::NOT_AVAILABLE_POOR_VISIBILITY",
+                        "DriverDrowsinessAttentionState::KSS_RATING_1_EXTREMELY_ALERT",
+                        "DriverDrowsinessAttentionState::KSS_RATING_2_VERY_ALERT",
+                        "DriverDrowsinessAttentionState::KSS_RATING_3_ALERT",
+                        "DriverDrowsinessAttentionState::KSS_RATING_4_RATHER_ALERT",
+                        "DriverDrowsinessAttentionState::KSS_RATING_5_NEITHER_ALERT_NOR_SLEEPY",
+                        "DriverDrowsinessAttentionState::KSS_RATING_6_SOME_SLEEPINESS",
+                        "DriverDrowsinessAttentionState::KSS_RATING_7_SLEEPY_NO_EFFORT",
+                        "DriverDrowsinessAttentionState::KSS_RATING_8_SLEEPY_SOME_EFFORT",
+                        "DriverDrowsinessAttentionState::KSS_RATING_9_VERY_SLEEPY"
+                    ]
+                }
+            ]
+        },
+        {
+            "property": "VehicleProperty::DRIVER_DROWSINESS_ATTENTION_WARNING",
+            "access": "VehiclePropertyAccess::READ_WRITE",
+            "changeMode": "VehiclePropertyChangeMode::ON_CHANGE",
+            "defaultValue": {
+                "int32Values": [
+                    "ErrorState::OTHER_ERROR_STATE"
+                ]
+            },
+            "areas": [
+                {
+                    "areaId": 0,
+                    "access": "VehiclePropertyAccess::READ_WRITE",
+                    "supportedEnumValues": [
+                        "ErrorState::OTHER_ERROR_STATE",
+                        "ErrorState::NOT_AVAILABLE_DISABLED",
+                        "ErrorState::NOT_AVAILABLE_POOR_VISIBILITY",
+                        "DriverDrowsinessAttentionWarning::NO_WARNING",
+                        "DriverDrowsinessAttentionWarning::WARNING"
+                    ]
+                }
+            ]
+        },
+        {
+            "property": 557911808,
+            "access": "VehiclePropertyAccess::READ_WRITE",
+            "changeMode": "VehiclePropertyChangeMode::ON_CHANGE",
+            "defaultValue": {
+                "int32Values": [
+                    0,
+                    -1,
+                    0,
+                    0,
+                    0,
+                    0
+                ]
+            }
+        }
+    ]
+}

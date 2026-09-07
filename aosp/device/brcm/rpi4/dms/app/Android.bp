@@ -1,0 +1,35 @@
+// aosp/device/brcm/rpi4/dms/app/Android.bp
+//
+// DmsMonitor — mặt đọc của DMS-08. dmsd ghi vào VHAL, app này đọc lại và
+// hiển thị trạng thái + sức khoẻ (camera, suy luận, CAN, hiệu chuẩn).
+//
+// KHÔNG dùng `privileged: true`. Hai quyền cần dùng
+// (READ_DRIVER_MONITORING_STATES và CAR_VENDOR_EXTENSION) đều là
+// signature|privileged, và CHỮ KÝ ĐÃ ĐỦ: CarService (nơi khai hai quyền đó)
+// ký bằng khoá platform, nên một app cũng ký platform khớp nhánh
+// `signature`. Vào priv-app thì lại phải thêm một tệp allowlist
+// privapp-permissions, và thiếu nó thì hệ thống TỪ CHỐI BOOT.
+
+android_app {
+    name: "DmsMonitor",
+
+    srcs: ["java/**/*.java"],
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+
+    // android.car bản đầy đủ, không phải -system-stubs: Car.createCar với
+    // CarServiceLifecycleListener và CarPropertyManager đều nằm ở đây.
+    libs: ["android.car"],
+
+    // Không có static_libs nào: giao diện dùng @android:style/
+    // Theme.DeviceDefault, nên không kéo theo AppCompat/Material — hai thư
+    // viện đó không có mặt trong mọi cấu hình aosp_rpi4_car.
+    optimize: {
+        enabled: false,
+    },
+    enforce_uses_libs: false,
+    dex_preopt: {
+        enabled: false,
+    },
+}

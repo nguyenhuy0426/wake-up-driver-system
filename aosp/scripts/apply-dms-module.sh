@@ -45,8 +45,15 @@ fi
 mkdir -p "$DEST"
 cp "$SRC/Android.bp" "$SRC/dmsd.rc" "$DEST/"
 
-rm -rf "$DEST/sepolicy" "$DEST/src" "$DEST/include" "$DEST/models"
+# rm -rf trước khi chép: `cp -r` chỉ GHI ĐÈ, không xoá. Một tệp bị đổi tên
+# trong repo sẽ còn lại bản cũ trong $DEST và tiếp tục được glob vào build —
+# lỗi loại đó cực khó truy vì mã nguồn trên đĩa build không khớp repo nữa.
+rm -rf "$DEST/sepolicy" "$DEST/src" "$DEST/include" "$DEST/models" \
+       "$DEST/app" "$DEST/vhal"
 cp -r "$SRC/sepolicy" "$DEST/sepolicy"
+# DMS-08: app chẩn đoán + file override khai lại DDAW là READ_WRITE.
+cp -r "$SRC/app" "$DEST/app"
+cp -r "$SRC/vhal" "$DEST/vhal"
 cp -r "$REPO/native/src" "$DEST/src"
 cp -r "$REPO/native/include" "$DEST/include"
 mkdir -p "$DEST/models"
