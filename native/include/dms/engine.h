@@ -21,7 +21,13 @@ namespace dms {
 // bằng kernel dựng sẵn; delegate_ khi đó luôn là nullptr.
 class TfliteEngine : public IInferenceEngine {
  public:
-  TfliteEngine() = default;
+  // DMS-05: constructor và destructor PHẢI nằm ngoài dòng, trong engine.cpp
+  // — nơi tflite::FlatBufferModel và tflite::Interpreter là kiểu đầy đủ.
+  // Đặt `= default` ở đây buộc mọi TU gọi make_unique<TfliteEngine>() phải
+  // sinh đường dọn dẹp cho unique_ptr trỏ tới kiểu mới chỉ khai báo trước,
+  // và tất cả đều vỡ ngay khi DMS_WITH_TFLITE=1 (tức là trong AOSP).
+  // Chốt biên dịch: tests/compile/engine_ctor_compile.cpp.
+  TfliteEngine();
   ~TfliteEngine() override;
   TfliteEngine(const TfliteEngine&) = delete;
   TfliteEngine& operator=(const TfliteEngine&) = delete;

@@ -23,7 +23,20 @@ add_library(dms_core STATIC ${DMS_LIB_SRC})
 target_include_directories(dms_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(DMS_WITH_TFLITE)
   target_compile_definitions(dms_core PUBLIC DMS_WITH_TFLITE=1)
+  # DMS-05: khi ON, engine.cpp NẰM TRONG dms_core, nên dms_core mới là thứ
+  # cần libtensorflowlite. Trước đây chỉ bench_engine khai thư viện này, nên
+  # dmsd và dms_tests biên dịch xong rồi chết ở khâu link — đúng hai đích mà
+  # nhánh ON cần được kiểm chứng. PUBLIC để mọi target dùng dms_core kế thừa.
+  target_link_libraries(dms_core PUBLIC tensorflowlite)
 endif()
+# DMS-05: chốt biên dịch — xem tests/compile/engine_ctor_compile.cpp. Là
+# OBJECT library nên chỉ biên dịch, không link: nó KHÔNG cần
+# libtensorflowlite và vì thế chạy trên mọi build host, kể cả khi
+# DMS_WITH_TFLITE=OFF — đúng chỗ mà lỗi cũ lọt qua CI.
+add_library(dms_engine_ctor_check OBJECT
+  ${CMAKE_CURRENT_SOURCE_DIR}/tests/compile/engine_ctor_compile.cpp)
+target_link_libraries(dms_engine_ctor_check PRIVATE dms_core)
+
 add_executable(dms_tests ${DMS_TEST_SRC})
 target_link_libraries(dms_tests PRIVATE dms_core GTest::gtest_main)
 # Ngưỡng triển khai nằm trong metrics.json cạnh model, KHÔNG hard-code
@@ -38,7 +51,7 @@ target_link_libraries(dmsd PRIVATE dms_core)
 if(DMS_WITH_TFLITE)
   # Chỉ build trong AOSP / prebuilt TFLite: bench FP32 vs INT8 (H2).
   add_executable(bench_engine tools/bench_engine.cpp)
-  target_link_libraries(bench_engine PRIVATE dms_core tensorflowlite)
+  target_link_libraries(bench_engine PRIVATE dms_core)   # tensorflowlite kế thừa từ dms_core
 endif()
 include(GoogleTest)
 gtest_discover_tests(dms_tests)

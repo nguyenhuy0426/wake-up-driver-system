@@ -17,6 +17,8 @@
 
 namespace dms {
 
+// Ngoài dòng có chủ đích — xem chú thích trong engine.h (DMS-05).
+TfliteEngine::TfliteEngine() = default;
 TfliteEngine::~TfliteEngine() { Release(); }
 
 // Thứ tự bắt buộc (M8): interpreter phải chết TRƯỚC delegate, vì nó còn giữ
