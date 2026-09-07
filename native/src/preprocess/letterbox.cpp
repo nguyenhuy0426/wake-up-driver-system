@@ -13,7 +13,10 @@ inline float Clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); 
 
 void YuvPixelToRgb(const Frame& f, int x, int y, float* out) {
   const float yy = 1.164f * (f.y[static_cast<size_t>(y) * f.y_stride + x] - 16.0f);
-  const size_t ci = static_cast<size_t>(y / 2) * f.uv_stride + (x / 2);
+  // Mẫu sắc độ thứ (x/2) của hàng (y/2) cách đầu hàng đúng (x/2)*pixel_stride
+  // byte. Coi pixel stride luôn là 1 trên buffer NV12 sẽ đọc mẫu V làm U.
+  const size_t ci = static_cast<size_t>(y / 2) * f.uv_stride +
+                    static_cast<size_t>(x / 2) * f.uv_pixel_stride;
   const float cu = f.u[ci] - 128.0f;
   const float cv = f.v[ci] - 128.0f;
   out[0] = Clamp01((yy + 1.596f * cv) / 255.0f);

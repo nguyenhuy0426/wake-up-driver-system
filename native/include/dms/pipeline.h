@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "dms/blazeface.h"
 #include "dms/calibration.h"
 #include "dms/fsm.h"
 #include "dms/geometry.h"
@@ -19,7 +20,11 @@ namespace dms {
 struct PipelineConfig {
   uint32_t can_id = 0x18FFD010;
   int detect_every_n = 5;      // chỉ áp dụng KHI đang bám được mặt
-  int det_size = 192;
+  // DMS-06: detector là BlazeFace short-range, input CỐ ĐỊNH 128x128. Con số
+  // này quyết định cỡ đệm mà tiền xử lý đưa thẳng cho engine, nên lệch nó là
+  // mọi Invoke trả false — và trên host với FakeEngine (bỏ qua in_len) thì
+  // không có gì đỏ để báo.
+  int det_size = kBlazeFaceInputSize;
   int mesh_size = 192;
   float det_score_min = 0.5f;  // ngưỡng điểm tin cậy của BlazeFace
   float face_expand = 1.25f;

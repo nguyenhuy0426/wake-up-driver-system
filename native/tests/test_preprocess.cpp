@@ -156,3 +156,85 @@ TEST(CropToRgb, FullResCropKeepsDetailThatLetterboxFirstDestroys) {
       << "crop sau letterbox làm mất chi tiết mắt (direct=" << detail_direct
       << " boxed=" << detail_boxed << ")";
 }
+
+// ---------------------------------------------------------------------------
+// DMS-06: hợp đồng plane/stride. AImage_getPlanePixelStride của Camera2 NDK
+// trả 2 cho phần lớn thiết bị: U và V nằm XEN KẼ trong một buffer (NV12/NV21),
+// không phải hai mặt phẳng rời. Bỏ qua pixel stride nghĩa là đọc nửa mẫu V
+// như thể là U — sắc độ sai hoàn toàn, ảnh vẫn "có hình" nên không ai thấy.
+// ---------------------------------------------------------------------------
+namespace {
+
+// Khung sắc độ hằng số, dựng theo hai bố cục để đối chiếu bit-for-bit.
+struct ChromaFrame {
+  std::vector<uint8_t> y, plane_a, plane_b;
+  dms::Frame f;
+};
+
+// Planar (I420): U và V là hai buffer riêng, pixel stride 1.
+ChromaFrame PlanarChroma(int w, int h, uint8_t u, uint8_t v) {
+  ChromaFrame t;
+  t.y.assign(static_cast<size_t>(w) * h, 128);
+  t.plane_a.assign(static_cast<size_t>(w / 2) * (h / 2), u);
+  t.plane_b.assign(static_cast<size_t>(w / 2) * (h / 2), v);
+  t.f.width = w; t.f.height = h;
+  t.f.y = t.y.data(); t.f.u = t.plane_a.data(); t.f.v = t.plane_b.data();
+  t.f.y_stride = w; t.f.uv_stride = w / 2; t.f.uv_pixel_stride = 1;
+  return t;
+}
+
+// Semi-planar (NV12): một buffer UVUVUV..., pixel stride 2, v = u + 1.
+ChromaFrame SemiPlanarChroma(int w, int h, uint8_t u, uint8_t v) {
+  ChromaFrame t;
+  t.y.assign(static_cast<size_t>(w) * h, 128);
+  t.plane_a.resize(static_cast<size_t>(w) * (h / 2));   // w = (w/2) * 2
+  for (size_t k = 0; k + 1 < t.plane_a.size(); k += 2) {
+    t.plane_a[k] = u;
+    t.plane_a[k + 1] = v;
+  }
+  t.f.width = w; t.f.height = h;
+  t.f.y = t.y.data();
+  t.f.u = t.plane_a.data();
+  t.f.v = t.plane_a.data() + 1;
+  t.f.y_stride = w; t.f.uv_stride = w;   // hàng UV dài w byte cho w/2 mẫu
+  t.f.uv_pixel_stride = 2;
+  return t;
+}
+
+}  // namespace
+
+TEST(LetterboxToRgb, SemiPlanarChromaDecodesLikePlanar) {
+  constexpr int kW = 64, kH = 64, kDst = 32;
+  // Sắc độ lệch rõ khỏi 128 để U và V không thể hoán đổi mà không bị phát hiện.
+  constexpr uint8_t kU = 200, kV = 60;
+  auto planar = PlanarChroma(kW, kH, kU, kV);
+  auto semi = SemiPlanarChroma(kW, kH, kU, kV);
+
+  std::vector<float> a(static_cast<size_t>(kDst) * kDst * 3);
+  std::vector<float> b(a.size());
+  dms::LetterboxToRgb(planar.f, kDst, a.data());
+  dms::LetterboxToRgb(semi.f, kDst, b.data());
+
+  ASSERT_EQ(a.size(), b.size());
+  for (size_t i = 0; i < a.size(); ++i)
+    ASSERT_FLOAT_EQ(a[i], b[i]) << "lệch tại phần tử " << i;
+  // Và phép giải mã phải thực sự đổi màu, nếu không phép so trên là vô nghĩa.
+  EXPECT_GT(a[2], a[0]) << "U=200 phải cho ảnh ngả xanh dương";
+}
+
+TEST(CropToRgb, SemiPlanarChromaDecodesLikePlanar) {
+  constexpr int kW = 64, kH = 64, kDst = 16;
+  constexpr uint8_t kU = 60, kV = 200;
+  auto planar = PlanarChroma(kW, kH, kU, kV);
+  auto semi = SemiPlanarChroma(kW, kH, kU, kV);
+  const dms::Rect roi{0.25f, 0.25f, 0.5f, 0.5f};
+
+  std::vector<float> a(static_cast<size_t>(kDst) * kDst * 3);
+  std::vector<float> b(a.size());
+  ASSERT_TRUE(dms::CropToRgb(planar.f, roi, kDst, a.data()));
+  ASSERT_TRUE(dms::CropToRgb(semi.f, roi, kDst, b.data()));
+
+  for (size_t i = 0; i < a.size(); ++i)
+    ASSERT_FLOAT_EQ(a[i], b[i]) << "lệch tại phần tử " << i;
+  EXPECT_GT(a[0], a[2]) << "V=200 phải cho ảnh ngả đỏ";
+}

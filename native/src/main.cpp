@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "dms/app.h"
+#include "dms/blazeface.h"
 #include "dms/fake_engine.h"
 #include "dms/interfaces.h"
 #include "dms/model_thresholds.h"
@@ -64,7 +65,13 @@ std::unique_ptr<dms::IInferenceEngine> MakeEngine(const dms::Options& o, Role ro
     return std::make_unique<dms::FakeEngine>(dms::ScriptedMesh());
   }
 #if defined(DMS_WITH_TFLITE)
-  (void)role;
+  // DMS-06: detector KHÔNG phải là TfliteEngine trần. BlazeFace trả hai tensor
+  // thô (hộp neo anchor + logit); đọc thẳng output 0 làm 5 float {score,x,y,w,h}
+  // cho ra một khuôn mặt trông hoàn toàn hợp lệ ở toạ độ ngẫu nhiên — hỏng im
+  // lặng đúng nghĩa. Adapter sở hữu engine thô vì đây là con trỏ duy nhất.
+  if (role == Role::kDetector)
+    return std::make_unique<dms::BlazeFaceDetector>(
+        std::make_unique<dms::TfliteEngine>());
   return std::make_unique<dms::TfliteEngine>();
 #else
   (void)role;

@@ -118,5 +118,40 @@ bool TfliteEngine::Invoke(const float* in, size_t in_len, float* out, size_t out
   std::memcpy(out, src, out_len * sizeof(float));
   return true;
 }
+
+// Xem chú thích trong engine.h (DMS-06). Không dùng out_elems_ ở đây: đó là
+// kích thước của RIÊNG tensor 0, còn ở đây mỗi tensor có kích thước riêng và
+// phải được đối chiếu với chính nó.
+bool TfliteEngine::InvokeMulti(const float* in, size_t in_len,
+                               const OutputTensor* outs, size_t n_outs) {
+  if (!interpreter_) return false;
+  if (in == nullptr || outs == nullptr || n_outs == 0) return false;
+  if (in_len != in_elems_) return false;
+  // Nhiều/ít tensor hơn model thật nghĩa là adapter và model không cùng phiên
+  // bản — chạy tiếp là đọc rác có cấu trúc, thứ trông hệt dữ liệu thật.
+  if (n_outs != interpreter_->outputs().size()) return false;
+
+  float* dst = interpreter_->typed_input_tensor<float>(0);
+  if (!dst) return false;
+  std::memcpy(dst, in, in_len * sizeof(float));
+
+  // Kiểm TOÀN BỘ tensor ra TRƯỚC khi Invoke: hỏng sau khi đã chạy thì ta đã
+  // đốt một khung hình vô ích, và tệ hơn là có thể đã ghi được một nửa.
+  for (size_t i = 0; i < n_outs; ++i) {
+    const TfLiteTensor* t = interpreter_->output_tensor(static_cast<int>(i));
+    if (t == nullptr || t->type != kTfLiteFloat32) return false;
+    if (outs[i].data == nullptr ||
+        outs[i].len != t->bytes / sizeof(float)) return false;
+  }
+  if (interpreter_->Invoke() != kTfLiteOk) return false;
+
+  for (size_t i = 0; i < n_outs; ++i) {
+    const float* src =
+        interpreter_->typed_output_tensor<float>(static_cast<int>(i));
+    if (!src) return false;
+    std::memcpy(outs[i].data, src, outs[i].len * sizeof(float));
+  }
+  return true;
+}
 }  // namespace dms
 #endif  // DMS_WITH_TFLITE

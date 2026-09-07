@@ -33,6 +33,10 @@ class TfliteEngine : public IInferenceEngine {
   TfliteEngine& operator=(const TfliteEngine&) = delete;
   bool Load(const std::string& model_path, int num_threads) override;
   bool Invoke(const float* in, size_t in_len, float* out, size_t out_len) override;
+  // DMS-06: BlazeFace có HAI tensor ra (hộp thô + logit). Đường một-tensor
+  // ở trên chỉ đọc output_tensor(0) nên nó lặng lẽ bỏ mất điểm tin cậy.
+  bool InvokeMulti(const float* in, size_t in_len, const OutputTensor* outs,
+                   size_t n_outs) override;
  private:
   // Huỷ interpreter rồi mới tới delegate, và đưa object về trạng thái chưa load.
   void Release();
