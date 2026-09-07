@@ -3,8 +3,15 @@
 using dms::DriverState;
 using dms::Signals;
 
+// Gán theo TÊN, không theo vị trí: Signals còn lớn lên, và khởi tạo theo vị
+// trí sẽ âm thầm trượt cờ này sang cờ khác khi có trường mới.
 static Signals Calm() {
-  return Signals{0.0f, 0.0f, 0.2f, 0.0f, 0.0f, /*face_found=*/true, /*calibrated=*/true};
+  Signals s;
+  s.mar = 0.2f;
+  s.face_found = true;
+  s.measurement_valid = true;
+  s.calibrated = true;
+  return s;
 }
 
 TEST(Fsm, StaysCalibratingUntilCalibratorReady) {
@@ -180,11 +187,51 @@ TEST(Fsm, BlindCameraDuringWarmUpIsAFaultNotEndlessCalibrating) {
 }
 
 TEST(Fsm, WarmUpStaysSilentWhileFaceIsPresent) {
-  // Ngược lại: thấy mặt mà chưa đủ mẫu baseline thì vẫn là warm-up, im lặng,
-  // dù có trôi bao lâu. Đây là đường sống của test trên.
-  dms::DrowsinessFsm fsm;
+  // Ngược lại: thấy mặt và đo được mà chưa đủ mẫu baseline thì vẫn là warm-up,
+  // im lặng. Đây là đường sống của test trên. Nhưng "im lặng" chỉ đúng TRONG
+  // hạn chót warmup_fault_s — xem WarmUpHasAFiniteDeadline cho phía bên kia.
+  dms::Thresholds t;
+  dms::DrowsinessFsm fsm(t);
   Signals s = Calm();
   s.calibrated = false;
   EXPECT_EQ(fsm.Step(s, 0), DriverState::kCalibrating);
-  EXPECT_EQ(fsm.Step(s, 30'000'000), DriverState::kCalibrating);
+  EXPECT_EQ(fsm.Step(s, static_cast<int64_t>(t.warmup_fault_s * 1e6f) - 1),
+            DriverState::kCalibrating);
+}
+
+// ---------------------------------------------------------------------------
+// DMS-01: sức khoẻ PHÉP ĐO tách khỏi việc detector tìm được bbox.
+// ---------------------------------------------------------------------------
+
+TEST(Fsm, BboxWithoutUsableMeasurementIsBlindness) {
+  dms::DrowsinessFsm fsm;
+  Signals s = Calm();
+  int64_t t = 0;
+  fsm.Step(s, t);
+
+  // Detector vẫn trả bbox mỗi frame, nhưng mesh hỏng nên không có EAR nào.
+  // Trước đây face_found=true là đủ để FSM coi là "đang quan sát được".
+  s.measurement_valid = false;
+  for (int i = 0; i < 200; ++i) { t += 33'000; fsm.Step(s, t); }
+  EXPECT_EQ(fsm.state(), DriverState::kFault)
+      << "có bbox nhưng không đo được gì vẫn là mất quan sát";
+}
+
+TEST(Fsm, WarmUpHasAFiniteDeadline) {
+  dms::Thresholds t;
+  dms::DrowsinessFsm fsm(t);
+  Signals s = Calm();
+  s.calibrated = false;          // hiệu chuẩn không bao giờ xong
+  s.face_found = true;           // và camera vẫn trả bbox, nên không có
+  s.measurement_valid = true;    // bộ đếm mất-mặt nào chạy
+
+  int64_t ts = 0;
+  fsm.Step(s, ts);
+  EXPECT_EQ(fsm.state(), DriverState::kCalibrating);
+
+  const int64_t deadline_us = static_cast<int64_t>(t.warmup_fault_s * 1e6f);
+  ts = deadline_us + 1'000'000;
+  fsm.Step(s, ts);
+  EXPECT_EQ(fsm.state(), DriverState::kFault)
+      << "kCalibrating là heartbeat hợp lệ; nó không được kéo dài vô hạn";
 }

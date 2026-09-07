@@ -52,6 +52,11 @@ DriverState DrowsinessFsm::Severity(const Signals& s, float mar_held_s, float k)
 DriverState DrowsinessFsm::Step(const Signals& s, int64_t ts_us) {
   const int64_t prev_ts_us = prev_ts_us_;
   prev_ts_us_ = ts_us;
+  if (first_ts_us_ < 0) first_ts_us_ = ts_us;
+
+  // Quan sát được = vừa thấy mặt VỪA đo được trên khuôn mặt đó. Detector trả
+  // bbox trong khi mesh/crop/EAR hỏng vẫn là mù, chỉ là mù im lặng (DMS-01).
+  const bool observing = s.face_found && s.measurement_valid;
 
   if (!s.calibrated) {
     // Chưa từng chạy được: warm-up im lặng, đúng như thiết kế. Nhưng mất
@@ -63,20 +68,27 @@ DriverState DrowsinessFsm::Step(const Signals& s, int64_t ts_us) {
     // một heartbeat hợp lệ: ESP32 thấy dmsd còn sống và không báo động bao
     // giờ. Mù quá face_lost_fault_s là hỏng giám sát, y hệt mù giữa đường.
     state_ = ever_calibrated_ ? DriverState::kFault : DriverState::kCalibrating;
-    if (!s.face_found) {
+    if (!observing) {
       if (face_lost_since_us_ < 0)
         face_lost_since_us_ = (prev_ts_us >= 0) ? prev_ts_us : ts_us;
       if ((ts_us - face_lost_since_us_) / 1e6f >= t_.face_lost_fault_s)
         state_ = DriverState::kFault;
     } else {
       face_lost_since_us_ = -1;
+      // Đo được đều đặn mà vẫn không hiệu chuẩn nổi là bằng chứng không đáng
+      // tin (mắt nhắm ngay từ đầu). Warm-up phải có hạn chót, vì kCalibrating
+      // là heartbeat hợp lệ: ESP32 thấy dmsd còn sống và không báo động.
+      // So sánh nguyên microsecond: chia cho 1e6f làm tròn 29.999999 thành
+      // 30.0f, tức hạn chót bị kích hoạt sớm hơn đúng một khung.
+      if (ts_us - first_ts_us_ >= static_cast<int64_t>(t_.warmup_fault_s * 1e6f))
+        state_ = DriverState::kFault;
     }
     return state_;
   }
   ever_calibrated_ = true;
 
-  // FAULT khi mất mặt quá lâu; mất ngắn thì giữ nguyên trạng thái cũ.
-  if (!s.face_found) {
+  // FAULT khi mất quan sát quá lâu; mất ngắn thì giữ nguyên trạng thái cũ.
+  if (!observing) {
     // Thời gian mù không sinh ra bằng chứng nào, nên mọi bộ đếm dựa trên
     // quan sát liên tục (onset ngáp, đồng hồ nguội) phải dừng lại.
     mar_high_since_us_ = -1;

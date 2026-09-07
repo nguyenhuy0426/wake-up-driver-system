@@ -23,5 +23,10 @@ struct Thresholds {
   float deescalate_hold_s = 3.0f;
   // Mất mặt lâu hơn mức này thì vào FAULT.
   float face_lost_fault_s = 2.0f;
+  // Warm-up KHÔNG vô hạn. Thấy mặt, đo được, mà vẫn không hiệu chuẩn xong
+  // trong ngần này giây thì bằng chứng mắt mở là không đáng tin (mắt nhắm
+  // ngay từ đầu, EAR luôn dưới mức hợp lý) — phải báo FAULT chứ không được
+  // phát kCalibrating vĩnh viễn.
+  float warmup_fault_s = 30.0f;
 };
 }  // namespace dms

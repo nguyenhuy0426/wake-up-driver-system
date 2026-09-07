@@ -1,5 +1,6 @@
 // native/tests/test_pipeline.cpp
 #include <gtest/gtest.h>
+#include <limits>
 #include <vector>
 #include "dms/can_codec.h"
 #include "dms/fake_engine.h"
@@ -233,4 +234,104 @@ TEST(Pipeline, RunsFineWithNoVhalSink) {
   ASSERT_TRUE(p.Start());
   for (int i = 0; i < 3; ++i) EXPECT_TRUE(p.Tick());
   EXPECT_EQ(sink.sent().size(), 3u);
+}
+
+// ===========================================================================
+// DMS-01 / DMS-02 — tái hiện đúng hai kịch bản audit trên pipeline thật với
+// engine kịch bản hoá. Đây là hồi quy đầu-cuối, không phải test đơn vị.
+// ===========================================================================
+
+namespace {
+
+// Mesh có mắt mở đúng mức EAR yêu cầu và miệng đóng. EAR = (2*d)/(2*w) với
+// d là khe mí và w = 0.10 là bề ngang mắt, nên d = ear * 0.10.
+std::vector<float> MeshWithEar(float ear) {
+  std::vector<float> p(468 * 3, 0.0f);
+  auto set = [&p](int i, float x, float y) { p[i * 3] = x; p[i * 3 + 1] = y; };
+  const float d = ear * 0.10f * 0.5f;            // nửa khe mí
+  set(10, 0.50f, 0.15f); set(152, 0.50f, 0.85f); set(1, 0.50f, 0.55f);
+  set(33, 0.30f, 0.400f); set(133, 0.40f, 0.400f);              // mắt trái
+  set(160, 0.33f, 0.400f - d); set(144, 0.33f, 0.400f + d);
+  set(158, 0.37f, 0.400f - d); set(153, 0.37f, 0.400f + d);
+  set(362, 0.60f, 0.400f); set(263, 0.70f, 0.400f);             // mắt phải
+  set(385, 0.63f, 0.400f - d); set(380, 0.63f, 0.400f + d);
+  set(387, 0.67f, 0.400f - d); set(373, 0.67f, 0.400f + d);
+  set(61, 0.42f, 0.720f); set(291, 0.58f, 0.720f);              // miệng đóng
+  set(13, 0.50f, 0.712f); set(14, 0.50f, 0.728f);
+  return p;
+}
+
+// Mesh trả toàn NaN: Invoke "thành công" nhưng không có phép đo nào dùng được.
+std::vector<float> NanMesh() {
+  return std::vector<float>(468 * 3, std::numeric_limits<float>::quiet_NaN());
+}
+
+// Engine mesh hỏng giữa đường: chạy tốt tới `fail_from` rồi thất bại hẳn.
+class FlakyMesh : public dms::IInferenceEngine {
+ public:
+  FlakyMesh(std::vector<float> good, int fail_from)
+      : good_(std::move(good)), fail_from_(fail_from) {}
+  bool Load(const std::string&, int) override { return true; }
+  bool Invoke(const float*, size_t, float* out, size_t out_len) override {
+    if (++calls_ >= fail_from_ || out_len != good_.size()) return false;
+    std::copy(good_.begin(), good_.end(), out);
+    return true;
+  }
+
+ private:
+  std::vector<float> good_;
+  int fail_from_;
+  int calls_ = 0;
+};
+
+dms::DriverState RunFrames(dms::Pipeline* p, int n) {
+  for (int i = 0; i < n; ++i) p->Tick();
+  return p->stats().state;
+}
+
+}  // namespace
+
+TEST(Pipeline, DegenerateMeshAtBootFaultsInsteadOfCalibratingForever) {
+  // Audit DMS-01: mesh suy biến ngay lúc boot -> state=kCalibrating sau 80 s.
+  // kCalibrating là heartbeat HỢP LỆ, nên ESP32 im lặng suốt 80 giây đó.
+  dms::SyntheticFrameSource src(4000, 15);
+  dms::FakeEngine det(FaceFound());
+  dms::FakeEngine mesh(NanMesh());
+  dms::MemoryCanSink sink;
+  dms::Pipeline p(&src, &det, &mesh, &sink, {});
+  ASSERT_TRUE(p.Start());
+  EXPECT_EQ(RunFrames(&p, 15 * 80), dms::DriverState::kFault)
+      << "mesh vô nghĩa suốt 80 giây phải là FAULT, không phải kCalibrating";
+}
+
+TEST(Pipeline, MeshFailingMidDriveFaultsInsteadOfReportingOk) {
+  // Audit DMS-01: mesh Invoke thất bại từ frame 100 -> state=kOk sau 80 s,
+  // vì face_found lấy từ bbox của detector chứ không từ phép đo.
+  dms::SyntheticFrameSource src(4000, 15);
+  dms::FakeEngine det(FaceFound());
+  FlakyMesh mesh(MeshWithEar(0.30f), /*fail_from=*/100);
+  dms::MemoryCanSink sink;
+  dms::Pipeline p(&src, &det, &mesh, &sink, {});
+  ASSERT_TRUE(p.Start());
+  EXPECT_EQ(RunFrames(&p, 15 * 80), dms::DriverState::kFault)
+      << "mất phép đo giữa đường phải báo FAULT, không được phát kOk";
+}
+
+TEST(Pipeline, ProlongedClosureNeverRelaxesBackToOk) {
+  // Audit DMS-02: CRITICAL ở frame 200 trở về OK ở frame 2999 dù mắt vẫn
+  // nhắm, vì calibrator học chính EAR mắt nhắm thành baseline mới.
+  dms::SyntheticFrameSource src(4000, 15);
+  dms::FakeEngine det(FaceFound());
+  dms::FakeEngine mesh(MeshWithEar(0.30f));
+  dms::MemoryCanSink sink;
+  dms::Pipeline p(&src, &det, &mesh, &sink, {});
+  ASSERT_TRUE(p.Start());
+
+  ASSERT_EQ(RunFrames(&p, 200), dms::DriverState::kOk);   // hiệu chuẩn mắt mở
+
+  mesh.SetOutput(MeshWithEar(0.05f));                     // rồi nhắm và giữ
+  ASSERT_EQ(RunFrames(&p, 100), dms::DriverState::kCritical);
+
+  EXPECT_NE(RunFrames(&p, 2700), dms::DriverState::kOk)
+      << "mắt vẫn nhắm mà quay về OK nghĩa là baseline đã học nhầm mắt nhắm";
 }

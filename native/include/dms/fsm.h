@@ -10,6 +10,9 @@ struct Signals {
   float pitch_deg = 0.0f;
   float yaw_deg = 0.0f;
   bool face_found = true;
+  // Có bbox KHÔNG có nghĩa là đo được. Mesh hỏng, crop rỗng hay EAR suy biến
+  // đều là mất quan sát, dù detector vẫn khoanh được một khuôn mặt (DMS-01).
+  bool measurement_valid = true;
   bool calibrated = false;
 };
 class DrowsinessFsm {
@@ -26,6 +29,7 @@ class DrowsinessFsm {
   Thresholds t_;
   DriverState state_ = DriverState::kCalibrating;
   int64_t prev_ts_us_ = -1;
+  int64_t first_ts_us_ = -1;
   int64_t face_lost_since_us_ = -1;
   int64_t mar_high_since_us_ = -1;
   int64_t cooldown_since_us_ = -1;

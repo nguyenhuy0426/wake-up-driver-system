@@ -19,6 +19,10 @@ int8_t SaturateDeg(float deg) {
   return static_cast<int8_t>(std::clamp(deg, -128.0f, 127.0f));
 }
 
+// NaN/Inf lọt qua mọi phép so sánh mà không kích hoạt nhánh nào, nên phải
+// chặn tường minh chứ không dựa vào `> 0.0f`.
+inline bool Usable(float v) { return std::isfinite(v) && v > 0.0f; }
+
 }  // namespace
 
 Pipeline::Pipeline(IFrameSource* src, IInferenceEngine* det, IInferenceEngine* mesh,
@@ -90,18 +94,25 @@ Signals Pipeline::Measure(const Frame& f) {
   s.face_found = has_face_;
   float ear = -1.0f;
   if (has_face_ && RunMesh(f)) {
-    ++stats_.faces;
     const float* p = mesh_out_.data();
     const float l = ComputeEAR(p, true), r = ComputeEAR(p, false);
-    if (l > 0.0f && r > 0.0f) ear = 0.5f * (l + r);
-    s.mar = std::max(ComputeMAR(p), 0.0f);
+    if (Usable(l) && Usable(r)) ear = 0.5f * (l + r);
+    const float mar = ComputeMAR(p);
+    s.mar = std::isfinite(mar) ? std::max(mar, 0.0f) : 0.0f;
     const HeadPose hp = EstimateHeadPose(p);
-    if (hp.valid) {
+    if (hp.valid && std::isfinite(hp.pitch_deg) && std::isfinite(hp.yaw_deg)) {
       s.pitch_deg = hp.pitch_deg;
       s.yaw_deg = hp.yaw_deg;
     }
   }
-  if (ear > 0.0f) calib_.Update(ear, f.ts_us);
+  // Sức khoẻ PHÉP ĐO, không phải sức khoẻ bbox. Đây là điểm mà DMS-01 sinh ra:
+  // mesh hỏng mà vẫn khai face_found thì FSM tưởng nó đang nhìn thấy tài xế.
+  s.measurement_valid = Usable(ear);
+  if (s.measurement_valid) ++stats_.faces;
+
+  // Không học trong lúc đang báo động: EAR lúc đó chính là cái bất thường vừa
+  // bị phát hiện, học nó vào baseline là tự tay tắt báo động (DMS-02).
+  calib_.Feed(ear, !IsAlarmingState(fsm_.state()), f.ts_us);
   s.calibrated = calib_.IsReady();
   // Trước khi hiệu chuẩn xong, PERCLOS là KHÔNG BIẾT chứ không phải 0. Nạp
   // ear=-1 để Perclos ghi khoảng đó là chưa đo được thay vì "mắt mở".

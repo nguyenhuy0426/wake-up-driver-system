@@ -1,10 +1,11 @@
 // native/tests/test_calibration.cpp
 #include <gtest/gtest.h>
+#include <limits>
 #include "dms/calibration.h"
 
 TEST(Calibrator, NotReadyBeforeMinimumWindow) {
   dms::Calibrator c(/*window_us=*/10'000'000, /*min_samples=*/100);
-  for (int i = 0; i < 50; ++i) c.Update(0.30f, i * 33'000);
+  for (int i = 0; i < 50; ++i) c.Feed(0.30f, /*learning_allowed=*/true, i * 33'000);
   EXPECT_FALSE(c.IsReady());
 }
 
@@ -14,7 +15,7 @@ TEST(Calibrator, BaselineTracksHighPercentileNotMean) {
   dms::Calibrator c(10'000'000, 100);
   for (int i = 0; i < 300; ++i) {
     const bool blink = (i % 20 == 0);                 // 5% frame là chớp mắt
-    c.Update(blink ? 0.08f : 0.32f, i * 33'000);
+    c.Feed(blink ? 0.08f : 0.32f, /*learning_allowed=*/true, i * 33'000);
   }
   ASSERT_TRUE(c.IsReady());
   EXPECT_NEAR(c.OpenBaseline(), 0.32f, 0.02f);
@@ -22,7 +23,7 @@ TEST(Calibrator, BaselineTracksHighPercentileNotMean) {
 
 TEST(Calibrator, P80ThresholdIsEightyPercentOfOpenBaseline) {
   dms::Calibrator c(10'000'000, 100);
-  for (int i = 0; i < 300; ++i) c.Update(0.30f, i * 33'000);
+  for (int i = 0; i < 300; ++i) c.Feed(0.30f, /*learning_allowed=*/true, i * 33'000);
   ASSERT_TRUE(c.IsReady());
   EXPECT_NEAR(c.P80Threshold(), 0.30f * 0.8f, 1e-3);
 }
@@ -30,7 +31,7 @@ TEST(Calibrator, P80ThresholdIsEightyPercentOfOpenBaseline) {
 TEST(Calibrator, AdaptsToDriverWithNaturallyNarrowEyes) {
   // Hồi quy cho H5: ngưỡng CỨNG 0.2 phân loại sai người mắt hẹp thành đang nhắm.
   dms::Calibrator narrow(10'000'000, 100);
-  for (int i = 0; i < 300; ++i) narrow.Update(0.19f, i * 33'000);
+  for (int i = 0; i < 300; ++i) narrow.Feed(0.19f, /*learning_allowed=*/true, i * 33'000);
   ASSERT_TRUE(narrow.IsReady());
   EXPECT_LT(narrow.P80Threshold(), 0.19f)
       << "ngưỡng phải nằm dưới baseline của chính người này";
@@ -40,6 +41,78 @@ TEST(Calibrator, AdaptsToDriverWithNaturallyNarrowEyes) {
 
 TEST(Calibrator, RejectsSentinelEarValues) {
   dms::Calibrator c(10'000'000, 100);
-  for (int i = 0; i < 300; ++i) c.Update(-1.0f, i * 33'000);
+  for (int i = 0; i < 300; ++i) c.Feed(-1.0f, /*learning_allowed=*/true, i * 33'000);
   EXPECT_FALSE(c.IsReady()) << "EAR lỗi không được tính vào hiệu chuẩn";
+}
+
+// ---------------------------------------------------------------------------
+// DMS-01: readiness cũ không được sống mãi khi phép đo đã ngừng.
+// ---------------------------------------------------------------------------
+
+TEST(Calibrator, ReadinessExpiresWhenMeasurementsStop) {
+  dms::Calibrator c(10'000'000, 100, /*stale_us=*/2'000'000);
+  for (int i = 0; i < 300; ++i) c.Feed(0.30f, true, i * 33'000);
+  ASSERT_TRUE(c.IsReady());
+
+  // Camera mù: frame vẫn tới nhưng không frame nào đo được. Trước đây
+  // Calibrator không hề được gọi nên IsReady() giữ nguyên true vĩnh viễn,
+  // và pipeline tiếp tục phát OK trên một phép đo không còn tồn tại.
+  const int64_t t0 = 300 * 33'000;
+  c.Feed(-1.0f, true, t0 + 1'000'000);
+  EXPECT_TRUE(c.IsReady()) << "mù ngắn hơn stale_us chưa phải mất hiệu chuẩn";
+  c.Feed(-1.0f, true, t0 + 2'500'000);
+  EXPECT_FALSE(c.IsReady()) << "mù quá stale_us thì hiệu chuẩn phải hết hạn";
+}
+
+TEST(Calibrator, RejectsNonFiniteEar) {
+  dms::Calibrator c(10'000'000, 100);
+  const float nan_v = std::numeric_limits<float>::quiet_NaN();
+  const float inf_v = std::numeric_limits<float>::infinity();
+  for (int i = 0; i < 300; ++i) c.Feed(i % 2 ? nan_v : inf_v, true, i * 33'000);
+  EXPECT_FALSE(c.IsReady()) << "NaN/Inf là phép đo hỏng, không phải mẫu";
+}
+
+// ---------------------------------------------------------------------------
+// DMS-02: mắt nhắm không bao giờ được trở thành mức mắt-mở.
+// ---------------------------------------------------------------------------
+
+TEST(Calibrator, SustainedClosureDoesNotBecomeTheNewBaseline) {
+  dms::Calibrator c(10'000'000, 100);
+  for (int i = 0; i < 300; ++i) c.Feed(0.30f, true, i * 33'000);
+  ASSERT_TRUE(c.IsReady());
+  const float baseline = c.OpenBaseline();
+
+  // Tài xế nhắm mắt liên tục lâu hơn CẢ cửa sổ hiệu chuẩn. Mọi mẫu mắt-mở
+  // cũ hết hạn. Nếu vẫn học, baseline tụt xuống mức mắt nhắm và trạng thái
+  // nguy hiểm tự trở về OK — đúng kịch bản audit tái hiện được.
+  int64_t t = 300 * 33'000;
+  for (int i = 0; i < 900; ++i, t += 33'000) c.Feed(0.05f, true, t);
+
+  EXPECT_FALSE(c.IsReady() && c.OpenBaseline() < baseline * 0.5f)
+      << "EAR mắt nhắm không được hạ baseline";
+}
+
+TEST(Calibrator, DoesNotLearnWhileTheSystemIsAlarming) {
+  dms::Calibrator c(10'000'000, 100);
+  for (int i = 0; i < 300; ++i) c.Feed(0.30f, true, i * 33'000);
+  ASSERT_TRUE(c.IsReady());
+  const float baseline = c.OpenBaseline();
+
+  // Mắt mở NỬA VỜI ngay dưới ngưỡng trong khi FSM đang WARNING/CRITICAL:
+  // đó là bằng chứng buồn ngủ, không phải bằng chứng "đây là mắt mở".
+  int64_t t = 300 * 33'000;
+  for (int i = 0; i < 300; ++i, t += 33'000)
+    c.Feed(0.23f, /*learning_allowed=*/false, t);
+  EXPECT_NEAR(c.OpenBaseline(), baseline, 1e-3)
+      << "đang cảnh báo thì hiệu chuẩn phải đứng yên";
+}
+
+TEST(Calibrator, NeverBootstrapsFromImplausiblyClosedEyes) {
+  // Lỗ hổng còn lại của DMS-02: nếu tài xế đã nhắm mắt NGAY TỪ ĐẦU, không có
+  // baseline cũ nào để so. Mức EAR mắt nhắm (~0.05) nằm dưới giải phẫu người
+  // nên không bao giờ được coi là mắt mở; hệ quả đúng là không hiệu chuẩn
+  // được -> FSM báo FAULT, chứ không phải hiệu chuẩn vào mức nhắm.
+  dms::Calibrator c(10'000'000, 100);
+  for (int i = 0; i < 600; ++i) c.Feed(0.05f, true, i * 33'000);
+  EXPECT_FALSE(c.IsReady());
 }
