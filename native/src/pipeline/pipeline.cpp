@@ -28,13 +28,17 @@ inline bool Usable(float v) { return std::isfinite(v) && v > 0.0f; }
 Pipeline::Pipeline(IFrameSource* src, IInferenceEngine* det, IInferenceEngine* mesh,
                    ICanSink* sink, Thresholds t, PipelineConfig cfg)
     : src_(src), det_(det), mesh_(mesh), sink_(sink), t_(t), cfg_(cfg),
-      calib_(cfg.calib_window_us, cfg.calib_min_samples),
+      calib_(cfg.calib_window_us, cfg.calib_min_samples,
+             Calibrator::kDefaultStaleUs, cfg.calib_max_freeze_us),
       perclos_(cfg.perclos_window_us),
       fsm_(t),
       seq_(cfg.seq_start) {
   det_in_.resize(static_cast<size_t>(cfg_.det_size) * cfg_.det_size * 3);
   mesh_in_.resize(static_cast<size_t>(cfg_.mesh_size) * cfg_.mesh_size * 3);
   mesh_out_.resize(kMeshPoints * 3);
+  if (cfg_.preview_port > 0) {
+    preview_server_ = std::make_unique<PreviewServer>(cfg_.preview_port);
+  }
 }
 
 bool Pipeline::Start() {
@@ -43,10 +47,16 @@ bool Pipeline::Start() {
   if (!mesh_->Load(cfg_.mesh_model_path, cfg_.num_threads)) return false;
   if (!src_->Open()) return false;
   if (!sink_->Open()) return false;
+  if (preview_server_) {
+    preview_server_->Start();
+  }
   return true;
 }
 
 void Pipeline::Stop() {
+  if (preview_server_) {
+    preview_server_->Stop();
+  }
   // Khai "không biết" TRƯỚC khi đóng: nếu không, giá trị KSS cuối cùng nằm
   // lại trong property store và cụm đồng hồ hiển thị nó mãi mãi.
   if (vhal_.sink() != nullptr) vhal_.PublishUnknown(prev_ts_us_ < 0 ? 0 : prev_ts_us_);
@@ -87,6 +97,10 @@ void Pipeline::MaybeDetect(const Frame& f) {
 
 bool Pipeline::RunMesh(const Frame& f) {
   if (!CropToRgb(f, face_, cfg_.mesh_size, mesh_in_.data())) return false;
+  // Mặt ngược sáng buổi tối chỉ chiếm vài mức xám: kéo dải theo chính ROI.
+  NormalizeRoiContrast(mesh_in_.data(),
+                       static_cast<size_t>(cfg_.mesh_size) * cfg_.mesh_size,
+                       cfg_.mesh_roi_gamma);
   ++stats_.mesh_runs;
   return mesh_->Invoke(mesh_in_.data(), mesh_in_.size(), mesh_out_.data(),
                        mesh_out_.size());
@@ -99,30 +113,51 @@ Signals Pipeline::Measure(const Frame& f) {
   if (has_face_ && RunMesh(f)) {
     const float* p = mesh_out_.data();
     const float l = ComputeEAR(p, true), r = ComputeEAR(p, false);
-    if (Usable(l) && Usable(r)) ear = 0.5f * (l + r);
+    if (Usable(l) && Usable(r)) {
+      const float raw_ear = 0.5f * (l + r);
+      ear = ear_filter_.Filter(raw_ear);
+    } else {
+      ear_filter_.Reset();
+    }
     const float mar = ComputeMAR(p);
     s.mar = std::isfinite(mar) ? std::max(mar, 0.0f) : 0.0f;
     const HeadPose hp = EstimateHeadPose(p);
     if (hp.valid && std::isfinite(hp.pitch_deg) && std::isfinite(hp.yaw_deg)) {
-      s.pitch_deg = hp.pitch_deg;
-      s.yaw_deg = hp.yaw_deg;
+      s.pitch_deg = pitch_filter_.Filter(hp.pitch_deg);
+      s.yaw_deg = yaw_filter_.Filter(hp.yaw_deg);
+    } else {
+      pitch_filter_.Reset();
+      yaw_filter_.Reset();
     }
+  } else {
+    ear_filter_.Reset();
+    pitch_filter_.Reset();
+    yaw_filter_.Reset();
   }
   // Sức khoẻ PHÉP ĐO, không phải sức khoẻ bbox. Đây là điểm mà DMS-01 sinh ra:
   // mesh hỏng mà vẫn khai face_found thì FSM tưởng nó đang nhìn thấy tài xế.
   s.measurement_valid = Usable(ear);
   if (s.measurement_valid) ++stats_.faces;
 
-  // Không học trong lúc đang báo động: EAR lúc đó chính là cái bất thường vừa
-  // bị phát hiện, học nó vào baseline là tự tay tắt báo động (DMS-02).
-  calib_.Feed(ear, !IsAlarmingState(fsm_.state()), f.ts_us);
+  // Không học trong lúc báo động DO MẮT: EAR lúc đó chính là cái bất thường
+  // vừa bị phát hiện, học nó vào baseline là tự tay tắt báo động (DMS-02).
+  // Báo động do tư thế đầu thì không nói gì về mí mắt, nên vẫn được học.
+  const bool freeze = IsAlarmingState(fsm_.state()) && eye_hot_;
+  const bool was_ready = calib_.IsReady();
+  calib_.Feed(ear, !freeze, f.ts_us);
+  // Bỏ hiệu chuẩn thì các mốc "nhắm" đã chấm theo baseline cũ cũng vô nghĩa;
+  // giữ chúng lại là kéo hệ thống về CRITICAL ngay sau khi học lại.
+  if (was_ready && !calib_.IsReady()) perclos_.Reset();
   s.calibrated = calib_.IsReady();
+  s.ear = ear;
+  s.eye_closed_threshold = s.calibrated ? calib_.P80Threshold() : -1.0f;
   // Trước khi hiệu chuẩn xong, PERCLOS là KHÔNG BIẾT chứ không phải 0. Nạp
   // ear=-1 để Perclos ghi khoảng đó là chưa đo được thay vì "mắt mở".
   perclos_.Update(s.calibrated ? ear : -1.0f,
                   s.calibrated ? calib_.P80Threshold() : 0.0f, f.ts_us);
   s.perclos = perclos_.Value();
   s.longest_closure_s = perclos_.LongestClosureSec();
+  eye_hot_ = EyeEvidenceAlarming(s, t_);
   return s;
 }
 
@@ -181,6 +216,9 @@ bool Pipeline::Tick() {
   const Signals s = Measure(f);
   stats_.state = fsm_.Step(s, f.ts_us);
   Publish(stats_.state, s, f.ts_us);
+  if (preview_server_) {
+    preview_server_->UpdateFrame(f, face_, has_face_, stats_.state, s);
+  }
   return true;
 }
 

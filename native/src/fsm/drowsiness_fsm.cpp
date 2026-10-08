@@ -12,6 +12,13 @@ inline int Rank(DriverState s) {
   }
 }
 }  // namespace
+// Chỉ hai đường MẮT (PERCLOS, nhắm liên tục) là bằng chứng về mí mắt. Xét ở
+// dải giữ hysteresis, cùng mức FSM dùng để hỏi "đã nguội chưa".
+bool EyeEvidenceAlarming(const Signals& s, const Thresholds& t) {
+  const float k = t.deescalate_ratio;
+  return s.perclos >= t.perclos_attention * k ||
+         s.longest_closure_s >= t.closure_warning_s * k;
+}
 
 // Ngáp chỉ tính khi MAR cao KÉO DÀI, để loại nói chuyện và cười (H8).
 // Mốc onset là timestamp frame trước: miệng mở chỉ được thấy trễ một frame.
@@ -90,9 +97,11 @@ DriverState DrowsinessFsm::Step(const Signals& s, int64_t ts_us) {
   // FAULT khi mất quan sát quá lâu; mất ngắn thì giữ nguyên trạng thái cũ.
   if (!observing) {
     // Thời gian mù không sinh ra bằng chứng nào, nên mọi bộ đếm dựa trên
-    // quan sát liên tục (onset ngáp, đồng hồ nguội) phải dừng lại.
+    // quan sát liên tục (onset ngáp, đồng hồ nguội, leo thang) phải dừng lại.
     mar_high_since_us_ = -1;
     cooldown_since_us_ = -1;
+    pending_escalate_ = DriverState::kOk;
+    escalate_since_us_ = -1;
     if (face_lost_since_us_ < 0)
       face_lost_since_us_ = (prev_ts_us >= 0) ? prev_ts_us : ts_us;
     if ((ts_us - face_lost_since_us_) / 1e6f >= t_.face_lost_fault_s)
@@ -105,8 +114,31 @@ DriverState DrowsinessFsm::Step(const Signals& s, int64_t ts_us) {
 
   const float mar_held_s = UpdateYawnHold(s, ts_us, prev_ts_us);
   const DriverState raw = Severity(s, mar_held_s, 1.0f);
-  if (Rank(raw) >= Rank(state_)) {         // leo thang: lập tức
-    state_ = raw;
+  if (Rank(raw) > Rank(state_)) {
+    cooldown_since_us_ = -1;
+    // kCritical phản ứng tức thời để bảo vệ tính mạng
+    if (raw == DriverState::kCritical) {
+      state_ = raw;
+      pending_escalate_ = DriverState::kOk;
+      escalate_since_us_ = -1;
+      return state_;
+    }
+    // kAttention và kWarning cần giữ đủ cửa sổ debounce để loại bỏ nhiễu frame
+    if (pending_escalate_ != raw) {
+      pending_escalate_ = raw;
+      escalate_since_us_ = (prev_ts_us >= 0) ? prev_ts_us : ts_us;
+    }
+    if ((ts_us - escalate_since_us_) / 1e6f >= t_.escalate_debounce_s) {
+      state_ = raw;
+      pending_escalate_ = DriverState::kOk;
+      escalate_since_us_ = -1;
+    }
+    return state_;
+  }
+
+  pending_escalate_ = DriverState::kOk;
+  escalate_since_us_ = -1;
+  if (raw == state_) {
     cooldown_since_us_ = -1;
     return state_;
   }

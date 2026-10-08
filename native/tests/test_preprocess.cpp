@@ -238,3 +238,39 @@ TEST(CropToRgb, SemiPlanarChromaDecodesLikePlanar) {
     ASSERT_FLOAT_EQ(a[i], b[i]) << "lệch tại phần tử " << i;
   EXPECT_GT(a[0], a[2]) << "V=200 phải cho ảnh ngả đỏ";
 }
+
+// ---------------------------------------------------------------------------
+// Ảnh thiếu sáng: mỗi pixel đơn lẻ gần như là nhiễu. Lấy mẫu láng giềng gần
+// nhất nhặt ĐÚNG một pixel nhiễu cho mỗi pixel đầu vào model, nên BlazeFace
+// chỉ thấy mặt 3% số khung tối đo trên RPi4; trung bình vùng thấy 100%.
+// Bàn cờ 16/235 xen kẽ từng pixel là trường hợp cực đoan của nhiễu đó.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+TestFrame NoiseFrame(int w, int h) {
+  return MakeFrame(w, h, [](int i, int j) { return ((i + j) % 2) ? kBright : kDark; });
+}
+
+}  // namespace
+
+TEST(CropToRgb, AveragesSensorNoiseInsteadOfPickingOnePixel) {
+  auto t = NoiseFrame(640, 480);
+  constexpr int kDst = 64;
+  std::vector<float> out(static_cast<size_t>(kDst) * kDst * 3);
+  ASSERT_TRUE(dms::CropToRgb(t.f, {0.0f, 0.0f, 1.0f, 1.0f}, kDst, out.data()));
+  for (int y = 0; y < kDst; ++y)
+    for (int x = 0; x < kDst; ++x)
+      ASSERT_NEAR(Luma(out.data(), kDst, x, y), 0.5f, 0.06f) << "tại " << x << "," << y;
+}
+
+TEST(LetterboxToRgb, AveragesSensorNoiseInsteadOfPickingOnePixel) {
+  auto t = NoiseFrame(640, 480);
+  constexpr int kDst = 64;
+  std::vector<float> out(static_cast<size_t>(kDst) * kDst * 3);
+  dms::LetterboxToRgb(t.f, kDst, out.data());
+  const auto p = dms::ComputeLetterbox(640, 480, kDst);
+  for (int y = p.pad_y + 1; y < kDst - p.pad_y - 1; ++y)
+    for (int x = 1; x < kDst - 1; ++x)
+      ASSERT_NEAR(Luma(out.data(), kDst, x, y), 0.5f, 0.06f) << "tại " << x << "," << y;
+}

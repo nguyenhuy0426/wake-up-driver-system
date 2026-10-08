@@ -2,6 +2,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "dms/geometry.h"
 #include "dms/interfaces.h"
 #include "dms/perclos.h"
+#include "dms/preview_server.h"
 #include "dms/thresholds.h"
 #include "dms/types.h"
 #include "dms/vhal_publisher.h"
@@ -27,14 +29,20 @@ struct PipelineConfig {
   int det_size = kBlazeFaceInputSize;
   int mesh_size = 192;
   float det_score_min = 0.5f;  // ngưỡng điểm tin cậy của BlazeFace
-  float face_expand = 1.25f;
+  // ROI cho mesh = bbox detector nới x1.5, đúng tỉ lệ face_landmark được huấn
+  // luyện. Đo trên 317 khung thật: x1.25 tách mở/nhắm +0.034, x1.5 +0.085.
+  float face_expand = 1.5f;
+  // Gamma sau khi kéo dải độ sáng ROI cho mesh (xem NormalizeRoiContrast).
+  float mesh_roi_gamma = 0.8f;
   int64_t calib_window_us = 60'000'000;
   size_t calib_min_samples = 60;
+  int64_t calib_max_freeze_us = Calibrator::kDefaultMaxFreezeUs;
   int64_t perclos_window_us = 30'000'000;
   uint8_t seq_start = 0;       // main.cpp phát heartbeat seq 0 trước khi mở camera
   std::string det_model_path;
   std::string mesh_model_path;
   int num_threads = 2;
+  int preview_port = 0;        // > 0 để bật HTTP Preview Server (e.g. 8888)
 };
 
 struct PipelineStats {
@@ -60,6 +68,7 @@ class Pipeline {
   // VHAL chỉ tồn tại trên thiết bị, nên nó là tuỳ chọn: không cắm thì
   // pipeline vẫn chạy và chỉ phát CAN.
   void SetVhalSink(IVhalSink* sink) { vhal_ = VhalPublisher(sink); }
+  void SetPreviewServer(std::unique_ptr<PreviewServer> s) { preview_server_ = std::move(s); }
 
   bool Start();
   bool Tick();   // false khi nguồn khung cạn
@@ -82,6 +91,7 @@ class Pipeline {
   PipelineConfig cfg_;
 
   VhalPublisher vhal_{nullptr};
+  std::unique_ptr<PreviewServer> preview_server_;
   Calibrator calib_;
   Perclos perclos_;
   DrowsinessFsm fsm_;
@@ -90,10 +100,28 @@ class Pipeline {
   std::vector<float> det_in_, mesh_in_, mesh_out_;
   Rect face_{0, 0, 0, 0};
   bool has_face_ = false;
+  // Khung trước có bằng chứng MẮT ở mức báo động không — chỉ khi đó việc học
+  // baseline mới bị khoá (xem EyeEvidenceAlarming).
+  bool eye_hot_ = false;
   // Sức khoẻ CAN là kết quả lần Send gần nhất, không phải "sink != null".
   bool can_ok_ = true;
   uint8_t seq_;
   int64_t prev_ts_us_ = -1;
+
+  struct EmaFilter {
+    float alpha = 0.5f;
+    float val = 0.0f;
+    bool initialized = false;
+    float Filter(float in) {
+      if (!initialized) { val = in; initialized = true; }
+      else { val = alpha * in + (1.0f - alpha) * val; }
+      return val;
+    }
+    void Reset() { initialized = false; }
+  };
+  EmaFilter pitch_filter_{0.4f, 0.0f, false};
+  EmaFilter yaw_filter_{0.4f, 0.0f, false};
+  EmaFilter ear_filter_{0.7f, 0.0f, false};
 };
 
 }  // namespace dms

@@ -4,6 +4,8 @@
 #include "dms/thresholds.h"
 namespace dms {
 struct Signals {
+  float ear = -1.0f;
+  float eye_closed_threshold = -1.0f;
   float perclos = 0.0f;
   float longest_closure_s = 0.0f;
   float mar = 0.0f;
@@ -15,6 +17,11 @@ struct Signals {
   bool measurement_valid = true;
   bool calibrated = false;
 };
+// Tín hiệu MẮT có đang ở mức báo động không. Báo động do tư thế đầu hay ngáp
+// không phải bằng chứng về mí mắt, nên không được khoá việc học baseline EAR:
+// camera đặt lệch 38° từng giữ Attention vĩnh viễn và đóng băng hiệu chuẩn.
+bool EyeEvidenceAlarming(const Signals& s, const Thresholds& t);
+
 class DrowsinessFsm {
  public:
   explicit DrowsinessFsm(Thresholds t = {}) : t_(t) {}
@@ -33,6 +40,8 @@ class DrowsinessFsm {
   int64_t face_lost_since_us_ = -1;
   int64_t mar_high_since_us_ = -1;
   int64_t cooldown_since_us_ = -1;
+  DriverState pending_escalate_ = DriverState::kOk;
+  int64_t escalate_since_us_ = -1;
   // Phân biệt warm-up lúc khởi động với mất calibration giữa đường.
   bool ever_calibrated_ = false;
 };

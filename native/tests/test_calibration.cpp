@@ -116,3 +116,52 @@ TEST(Calibrator, NeverBootstrapsFromImplausiblyClosedEyes) {
   for (int i = 0; i < 600; ++i) c.Feed(0.05f, true, i * 33'000);
   EXPECT_FALSE(c.IsReady());
 }
+
+// ---------------------------------------------------------------------------
+// Khoá chết đo được trên RPi4 ngày 8/10: baseline 0.325 học lúc đầu quay 38°,
+// tài xế nhìn thẳng lại thì EAR mắt MỞ còn 0.15-0.29, dưới ngưỡng 0.26. PERCLOS
+// 87% -> CRITICAL -> việc học bị khoá -> baseline sai không bao giờ được sửa.
+// Báo động đứng yên hơn 10 phút với mắt mở. Đóng băng phải có hạn.
+// ---------------------------------------------------------------------------
+
+namespace {
+constexpr int64_t kFrameUs = 66'000;            // ~15 fps như trên thiết bị
+constexpr int64_t kMaxFreezeUs = 60'000'000;
+
+dms::Calibrator CalibratedAt(float ear, int64_t* t) {
+  dms::Calibrator c(10'000'000, 100, 2'000'000, kMaxFreezeUs);
+  for (int i = 0; i < 300; ++i, *t += kFrameUs) c.Feed(ear, true, *t);
+  return c;
+}
+
+void FeedFor(dms::Calibrator* c, float ear, bool learn, int64_t dur_us, int64_t* t) {
+  for (const int64_t end = *t + dur_us; *t < end; *t += kFrameUs) c->Feed(ear, learn, *t);
+}
+}  // namespace
+
+TEST(Calibrator, AlarmFreezeLongerThanTheBoundDropsTheCalibration) {
+  int64_t t = 0;
+  dms::Calibrator c = CalibratedAt(0.325f, &t);
+  ASSERT_TRUE(c.IsReady());
+  FeedFor(&c, 0.23f, /*learn=*/false, kMaxFreezeUs + kFrameUs, &t);
+  EXPECT_FALSE(c.IsReady())
+      << "baseline bị khoá quá hạn là baseline không còn đáng tin: phải bỏ";
+}
+
+TEST(Calibrator, AlarmFreezeShorterThanTheBoundKeepsTheBaseline) {
+  int64_t t = 0;
+  dms::Calibrator c = CalibratedAt(0.325f, &t);
+  const float baseline = c.OpenBaseline();
+  FeedFor(&c, 0.23f, /*learn=*/false, kMaxFreezeUs / 2, &t);
+  ASSERT_TRUE(c.IsReady()) << "DMS-02 vẫn giữ cho một cơn báo động bình thường";
+  EXPECT_NEAR(c.OpenBaseline(), baseline, 1e-3);
+}
+
+TEST(Calibrator, LearningAgainRestartsTheFreezeClock) {
+  int64_t t = 0;
+  dms::Calibrator c = CalibratedAt(0.325f, &t);
+  FeedFor(&c, 0.23f, false, kMaxFreezeUs * 2 / 3, &t);
+  FeedFor(&c, 0.325f, true, kFrameUs, &t);
+  FeedFor(&c, 0.23f, false, kMaxFreezeUs * 2 / 3, &t);
+  EXPECT_TRUE(c.IsReady()) << "hai cơn báo động rời nhau không được cộng dồn";
+}

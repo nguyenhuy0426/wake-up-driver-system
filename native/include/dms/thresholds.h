@@ -18,6 +18,8 @@ struct Thresholds {
   // Tư thế đầu
   float pitch_down_deg = 20.0f;
   float yaw_off_deg    = 30.0f;
+  // Debounce leo thang: giữ liên tục ít nhất 0.5s trước khi kích hoạt Attention/Warning
+  float escalate_debounce_s = 0.5f;
   // Hysteresis: hạ cấp cần tín hiệu phải nguội TỚI 70% ngưỡng và giữ trong 3s.
   float deescalate_ratio = 0.70f;
   float deescalate_hold_s = 3.0f;

@@ -12,11 +12,14 @@
 
 #include "dms/app.h"
 #include "dms/blazeface.h"
+#include "dms/camera_source.h"
 #include "dms/fake_engine.h"
+#include "dms/face_mesh.h"
 #include "dms/interfaces.h"
 #include "dms/model_thresholds.h"
 #include "dms/pacing.h"
 #include "dms/pipeline.h"
+#include "dms/reconnecting_sink.h"
 #include "dms/socketcan_sink.h"
 #include "dms/synthetic_source.h"
 #include "dms/thresholds.h"
@@ -54,6 +57,10 @@ class NullCanSink : public dms::ICanSink {
   void Close() override {}
 };
 
+// Khoảng cách giữa hai lần thử nối lại CAN khi bus chưa có (5 s). Là hằng
+// số, không tuỳ chọn: giá trị sai duy nhất đáng sợ là 0 (dội thử liên tục).
+constexpr int64_t kCanRetryUs = 5'000'000;
+
 enum class Role { kDetector, kMesh };
 
 std::unique_ptr<dms::IInferenceEngine> MakeEngine(const dms::Options& o, Role role) {
@@ -73,7 +80,7 @@ std::unique_ptr<dms::IInferenceEngine> MakeEngine(const dms::Options& o, Role ro
   if (role == Role::kDetector)
     return std::make_unique<dms::BlazeFaceDetector>(
         std::make_unique<dms::TfliteEngine>());
-  return std::make_unique<dms::TfliteEngine>();
+  return std::make_unique<dms::FaceMeshEstimator>(std::make_unique<dms::TfliteEngine>());
 #else
   (void)role;
   std::fprintf(stderr, "dmsd: bản build này không có TFLite, dùng --engine fake\n");
@@ -92,7 +99,7 @@ bool ReportThresholds(const dms::Options& o) {
     return false;
   }
   if (mt.valid)
-    std::fprintf(stderr, "dmsd: ngưỡng eye_state=%.4f yawn=%.4f (từ %s)\n",
+    std::fprintf(stderr, "dmsd: auxiliary models NOT active; stored eye_state=%.4f yawn=%.4f (%s); active pipeline: BlazeFace + FP32 FaceMesh + EAR/MAR/pose FSM\n",
                  mt.eye_state, mt.yawn, metrics.c_str());
   return true;
 }
@@ -104,6 +111,7 @@ dms::PipelineConfig MakeConfig(const dms::Options& o) {
   cfg.det_model_path = o.models + "/blazeface.tflite";
   cfg.mesh_model_path = o.models + "/face_mesh.tflite";
   cfg.seq_start = 1;   // seq 0 đã dùng cho heartbeat khởi động
+  cfg.preview_port = 8888;  // HTTP preview server cho Android Dashboard
   return cfg;
 }
 
@@ -133,14 +141,27 @@ int Run(const dms::Options& o) {
   if (!ReportThresholds(o)) return 2;
   const dms::PipelineConfig cfg = MakeConfig(o);
 
+  // Thiếu CAN KHÔNG ĐƯỢC chết daemon. Bản cũ exit 3 khi SocketCanSink::Open()
+  // thất bại: module MCP2515 chưa cắm thì can0 không tồn tại → init restart
+  // dmsd vĩnh viễn → KHÔNG BAO GIỜ kịp mở camera — đúng triệu chứng "0 client"
+  // trong dumpsys dù chuỗi camera sống. Giờ: degraded camera-only, tự thử lại.
   NullCanSink null_sink;
-  dms::SocketCanSink can_sink(o.iface);
-  dms::ICanSink* sink =
-      (o.iface == "none") ? static_cast<dms::ICanSink*>(&null_sink) : &can_sink;
-  if (!sink->Open()) {
-    std::fprintf(stderr, "dmsd: không mở được CAN '%s'\n", o.iface.c_str());
-    return 3;
+  dms::SocketCanSink raw_can_sink(o.iface);
+  std::unique_ptr<dms::ICanSink> can;
+  if (o.iface == "none") {
+    can = std::make_unique<NullCanSink>();
+  } else {
+    auto reconnect = std::make_unique<dms::ReconnectingCanSink>(
+        std::make_unique<dms::SocketCanSink>(o.iface), kCanRetryUs);
+    reconnect->Open();
+    if (!reconnect->connected())
+      std::fprintf(stderr,
+                   "dmsd: CAN '%s' chưa nối được (module chưa cắm?) — chạy "
+                   "camera-only, tự thử lại mỗi 5 s\n",
+                   o.iface.c_str());
+    can = std::move(reconnect);
   }
+  dms::ICanSink* sink = can.get();
   // Bus hỏng ngay lúc boot phải vào log: im lặng ở đây là mất luôn manh mối
   // duy nhất giải thích vì sao ESP32 kêu 3 tiếng lúc khởi động.
   if (!dms::SendBootHeartbeat(sink, cfg.can_id))
@@ -151,11 +172,17 @@ int Run(const dms::Options& o) {
   auto mesh = MakeEngine(o, Role::kMesh);
   if (!det || !mesh) { sink->Close(); return 4; }
 
-  // TODO(Task 4.1): thay bằng CameraFrameSource (NDK AImageReader). Nguồn
-  // tổng hợp cho phép dmsd chạy end-to-end và phát CAN thật trước khi có
-  // camera, đúng phần "lát cắt dọc" của Task 2.9.
-  dms::SyntheticFrameSource src(o.frames > 0 ? o.frames : 1 << 30, o.fps);
-  dms::Pipeline pipe(&src, det.get(), mesh.get(), sink, dms::Thresholds{}, cfg);
+  std::unique_ptr<dms::IFrameSource> src;
+  if (o.engine == "fake") {
+    // Host/CI path: deterministic frames keep tests independent of hardware.
+    src = std::make_unique<dms::SyntheticFrameSource>(
+        o.frames > 0 ? o.frames : 1 << 30, o.fps);
+  } else {
+    // Production path: Camera2 NDK through cameraserver. The RPi CSI sensor
+    // is selected by the AOSP camera HAL; dmsd never opens /dev/video*.
+    src = std::make_unique<dms::CameraFrameSource>(1280, 720, o.fps);
+  }
+  dms::Pipeline pipe(src.get(), det.get(), mesh.get(), sink, dms::Thresholds{}, cfg);
   if (!pipe.Start()) {
     std::fprintf(stderr, "dmsd: pipeline không khởi động được\n");
     sink->Close();

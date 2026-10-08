@@ -10,6 +10,7 @@ void Calibrator::Reset() {
   latched_ = 0.0f;
   ready_ = false;
   last_obs_us_ = -1;
+  frozen_since_us_ = -1;
 }
 
 void Calibrator::Feed(float ear, bool learning_allowed, int64_t ts_us) {
@@ -27,7 +28,16 @@ void Calibrator::Feed(float ear, bool learning_allowed, int64_t ts_us) {
   while (!samples_.empty() && ts_us - samples_.front().first > window_us_)
     samples_.pop_front();
 
-  if (!learning_allowed) return;    // đang báo động: giữ nguyên baseline đã chốt
+  if (!learning_allowed) {
+    // Đang báo động: giữ nguyên baseline đã chốt (DMS-02) — nhưng có hạn.
+    // Baseline sai sinh ra báo động, báo động lại bảo vệ baseline sai: trên
+    // RPi4 vòng đó giữ CRITICAL hơn 10 phút với mắt mở. Quá hạn thì bỏ hẳn
+    // hiệu chuẩn (FSM báo FAULT, không phải OK) và học lại từ đầu.
+    if (frozen_since_us_ < 0) frozen_since_us_ = ts_us;
+    if (ready_ && ts_us - frozen_since_us_ >= max_freeze_us_) Reset();
+    return;
+  }
+  frozen_since_us_ = -1;
 
   if (samples_.empty()) {
     // Cả một cửa sổ trôi qua mà không có lấy một khung mắt mở nào, trong khi
