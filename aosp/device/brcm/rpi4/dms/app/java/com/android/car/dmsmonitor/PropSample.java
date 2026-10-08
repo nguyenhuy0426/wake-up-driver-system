@@ -38,6 +38,15 @@ final class PropSample {
     }
 
     /**
+     * Event và poll về trên hai đường khác nhau nên có thể tới lệch thứ tự;
+     * mẫu cũ hơn không được đè lên mẫu mới hơn và làm màn hình lùi lại.
+     */
+    static PropSample newer(PropSample current, PropSample candidate) {
+        if (current == null) return candidate;
+        return candidate.mTimestampNanos >= current.mTimestampNanos ? candidate : current;
+    }
+
+    /**
      * CarPropertyValue.getTimestamp() dùng cùng gốc thời gian với
      * SystemClock.elapsedRealtimeNanos() (VHAL đóng dấu bằng elapsedRealtime),
      * nên trừ trực tiếp là hợp lệ — dùng currentTimeMillis ở đây sẽ lệch bất

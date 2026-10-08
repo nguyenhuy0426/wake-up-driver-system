@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Thẻ lớn của màn hình chính: chuyển sắc rất nhẹ từ trên xuống cho
+     cảm giác một tấm kính có chiều sâu, không phải một hình chữ nhật phẳng. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="270" android:startColor="#FF1B1E23" android:endColor="#FF131519" />
+    <corners android:radius="28dp" />
+    <stroke android:width="1dp" android:color="@color/stroke" />
+</shape>

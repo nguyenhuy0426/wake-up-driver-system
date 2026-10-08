@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg">
+
+    <FrameLayout
+        android:id="@+id/manual_host"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Bản dự phòng thuần Android: sổ tay là thứ tài xế cần đọc ĐÚNG LÚC
+         hệ thống hỏng, nên nó không được phép phụ thuộc vào WebView. -->
+    <ScrollView
+        android:id="@+id/manual_fallback"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/manual_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/gap_lg"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/text_body"
+            android:lineSpacingMultiplier="1.35" />
+    </ScrollView>
+</FrameLayout>

@@ -44,6 +44,9 @@ cc_binary {
     // prebuilt và KHÔNG phải static. Bản phác trong kế hoạch khai
     // `libtensorflowlite_prebuilt` ở static_libs — sai cả tên lẫn loại (B7).
     shared_libs: [
+        "libcamera2ndk",
+        "libmediandk",
+        "libnativewindow",
         "libtflite",
         "liblog",
         // AServiceManager_checkService / ABinderProcess_startThreadPool /
@@ -87,26 +90,24 @@ prebuilt_etc {
     filename: "yawn_int8.tflite",
 }
 
-// CHƯA CÓ, nên chưa khai: blazeface.tflite và face_mesh.tflite.
-// native/models/ hiện chỉ có hai head do chúng ta tự train (eye_state,
-// yawn). Detector BlazeFace và lưới landmark là model thượng nguồn của
-// MediaPipe, chưa được lấy về. Khai prebuilt_etc trỏ vào tệp không tồn tại
-// làm HỎNG cả `m dmsd`, nên hai khối dưới đây để nguyên dạng chú thích cho
-// tới khi tệp thật nằm trong native/models/ — nhớ mở cả ở
-// dms_product_packages.fragment.
-//
-// prebuilt_etc {
-//     name: "dms_blazeface_tflite",
-//     src: "models/blazeface.tflite",
-//     sub_dir: "dms/models",
-//     filename: "blazeface.tflite",
-// }
-// prebuilt_etc {
-//     name: "dms_facemesh_tflite",
-//     src: "models/face_mesh.tflite",   // giữ FP32 — INT8 làm hỏng EAR (H4)
-//     sub_dir: "dms/models",
-//     filename: "face_mesh.tflite",
-// }
+// DMS-06: hai tệp này ĐÃ CÓ trong native/models/ (blazeface + face_mesh FP32
+// thượng nguồn MediaPipe; face_mesh giữ FP32 — INT8 làm hỏng EAR, H4). Thiếu
+// chúng trên thiết bị thì dmsd chết ở Pipeline::Start() (det_->Load thất bại,
+// exit 5) — đúng triệu chứng 09-21: cameraserver thấy camera nhưng không bao
+// giờ có client.
+prebuilt_etc {
+    name: "dms_blazeface_tflite",
+    src: "models/blazeface.tflite",
+    sub_dir: "dms/models",
+    filename: "blazeface.tflite",
+}
+
+prebuilt_etc {
+    name: "dms_facemesh_tflite",
+    src: "models/face_mesh.tflite",   // giữ FP32 — INT8 làm hỏng EAR (H4)
+    sub_dir: "dms/models",
+    filename: "face_mesh.tflite",
+}
 
 // Khai lại DDAW_STATE/_WARNING thành READ_WRITE và thêm property vendor
 // DMS_STATUS (0x21410F00). Đi vào PHÂN VÙNG VENDOR: FakeVehicleHardware đọc

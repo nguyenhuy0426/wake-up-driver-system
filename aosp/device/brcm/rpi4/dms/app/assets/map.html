@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bản đồ</title>
+<!--
+  Bản đồ + tìm đường + chỉ đường từng ngã rẽ.
+
+  Leaflet nằm TRONG APK (assets/leaflet): mất mạng thì khung bản đồ vẫn dựng,
+  chỉ ô bản đồ và việc tìm đường là cần mạng. Logic thuần (câu chỉ đường, định
+  dạng, chiếu vị trí lên lộ trình) ở nav.js và có test riêng (tests/nav.test.js);
+  tệp này chỉ lo giao diện và gọi mạng.
+
+  Ba dịch vụ, cả ba không cần khoá:
+    ô bản đồ   server.arcgisonline.com (Esri; đêm: Dark Gray + lớp nhãn, ngày: Street Map)
+    tìm kiếm   photon.komoot.io        (Photon, dữ liệu OpenStreetMap)
+    lộ trình   router.project-osrm.org (máy chủ demo OSRM, dữ liệu OpenStreetMap)
+  Không dùng *.openstreetmap.org: một số mạng tại Việt Nam phân giải tên miền
+  đó về 127.0.0.1 (đã đo trên mạng Wi-Fi của bàn thử), và ô bản đồ khi ấy
+  trắng trơn mà không có lỗi nào nhìn thấy được. CARTO cũng đã loại: từ 2026
+  ô của họ chỉ còn in chữ "API KEY REQUIRED".
+-->
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+  :root {
+    --bg:#0A0B0D; --surface:#15171B; --surface-alt:#1E2126; --surface-hi:#272B31;
+    --stroke:rgba(255,255,255,.10); --text:#F4F5F7; --text-2:#A2A8B1; --text-3:#6B717A;
+    --accent:#3E8BFF; --good:#34D399; --danger:#FF5A5A; --nav:#0F6E4C;
+    --shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:var(--bg);
+               font-family:sans-serif; color:var(--text); -webkit-tap-highlight-color:transparent;
+               -webkit-user-select:none; user-select:none; }
+  #map { position:absolute; inset:0; background:#14171B; }
+  body.day #map { background:#E9E6DF; }
+  button { font-family:inherit; border:0; outline:0; color:inherit; cursor:pointer; }
+  .hidden { display:none !important; }
+
+  .leaflet-control-attribution { background:rgba(10,11,13,.6) !important; color:#8A919B !important;
+                                 font-size:10px; border-radius:6px 0 0 0; }
+  .leaflet-control-attribution a { color:#A2A8B1 !important; }
+  body.day .leaflet-control-attribution { background:rgba(255,255,255,.7) !important; color:#555 !important; }
+
+  /* ------------------------------------------------------- Ô tìm kiếm */
+  #search { position:absolute; left:16px; top:16px; z-index:1000; width:min(440px, calc(100% - 112px));
+            height:60px; display:flex; align-items:center; gap:10px; padding:0 8px 0 18px;
+            background:rgba(21,23,27,.94); border:1px solid var(--stroke); border-radius:18px;
+            box-shadow:var(--shadow); box-sizing:border-box; }
+  #search svg { flex:none; width:24px; height:24px; fill:var(--text-2); }
+  #q { flex:1; min-width:0; height:100%; background:transparent; border:0; outline:0; color:var(--text);
+       font-size:18px; font-family:inherit; -webkit-user-select:text; user-select:text; }
+  #q::placeholder { color:var(--text-3); }
+  #qclear { width:48px; height:48px; border-radius:14px; background:transparent; font-size:26px; color:var(--text-2); }
+  #qclear:active { background:var(--surface-hi); }
+
+  #results { position:absolute; left:16px; top:84px; z-index:1000; width:min(440px, calc(100% - 112px));
+             max-height:calc(100% - 100px); overflow-y:auto; background:rgba(21,23,27,.97);
+             border:1px solid var(--stroke); border-radius:18px; box-shadow:var(--shadow); box-sizing:border-box; }
+  .res-head { padding:14px 18px 6px; font-size:13px; color:var(--text-3); font-weight:600; }
+  .res { display:flex; align-items:center; gap:14px; width:100%; min-height:68px; padding:10px 18px;
+         background:transparent; text-align:left; box-sizing:border-box; border-top:1px solid var(--stroke); }
+  .res:first-of-type { border-top:0; }
+  .res:active { background:var(--surface-hi); }
+  .res .pin { flex:none; width:36px; height:36px; border-radius:50%; background:var(--surface-hi);
+              display:flex; align-items:center; justify-content:center; }
+  .res .pin svg { width:20px; height:20px; fill:var(--text-2); }
+  .res .t { font-size:17px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .res .s { font-size:14px; color:var(--text-2); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .res .d { flex:none; margin-left:auto; font-size:14px; color:var(--text-3); }
+  .res .txt { min-width:0; flex:1; }
+  .res-empty { padding:18px; font-size:16px; color:var(--text-2); }
+
+  /* ---------------------------------------------------- Nút nổi bên phải */
+  #fabs { position:absolute; right:16px; top:16px; z-index:1000; display:flex; flex-direction:column; gap:10px; }
+  .fab { width:60px; height:60px; border-radius:18px; background:rgba(21,23,27,.94);
+         border:1px solid var(--stroke); box-shadow:var(--shadow); display:flex; align-items:center; justify-content:center; }
+  .fab:active { background:var(--surface-hi); }
+  .fab svg { width:26px; height:26px; fill:var(--text); }
+  .fab.on svg { fill:var(--accent); }
+
+  /* ----------------------------------------- Thẻ xem trước lộ trình (dưới) */
+  .sheet { position:absolute; left:16px; bottom:16px; z-index:1000; box-sizing:border-box;
+           background:rgba(21,23,27,.97); border:1px solid var(--stroke); border-radius:22px; box-shadow:var(--shadow); }
+  #preview { width:min(460px, calc(100% - 112px)); padding:20px 20px 16px; }
+  #pv-name { font-size:22px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #pv-addr { font-size:15px; color:var(--text-2); margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #pv-meta { margin-top:14px; font-size:17px; color:var(--text-2); }
+  #pv-meta b { color:var(--good); font-size:24px; font-weight:600; margin-right:6px; }
+  .row { display:flex; gap:10px; margin-top:16px; }
+  .btn { flex:1; height:60px; border-radius:16px; font-size:18px; font-weight:600; }
+  .btn.primary { background:var(--accent); color:#fff; }
+  .btn.primary:active { background:#6BA5FF; }
+  .btn.ghost { background:var(--surface-alt); color:var(--text); }
+  .btn.ghost:active { background:var(--surface-hi); }
+  .btn.danger { background:var(--danger); color:#fff; }
+  .btn.danger:active { filter:brightness(1.15); }
+  .btn:disabled { opacity:.45; }
+
+  /* ------------------------------------------ Băng chỉ đường (trên cùng) */
+  #banner { position:absolute; left:16px; top:16px; z-index:1001; width:min(520px, calc(100% - 112px));
+            display:flex; align-items:center; gap:16px; padding:16px 20px; box-sizing:border-box;
+            background:var(--nav); border-radius:22px; box-shadow:var(--shadow); color:#fff; }
+  #bn-icon { flex:none; width:64px; height:64px; }
+  #bn-icon svg { width:64px; height:64px; fill:#fff; }
+  #bn-dist { font-size:34px; font-weight:700; line-height:1.05; letter-spacing:-.5px; }
+  #bn-text { font-size:19px; margin-top:4px; line-height:1.25; opacity:.95;
+             display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  #bn-then { position:absolute; left:16px; top:calc(100% + 8px); display:flex; align-items:center; gap:8px;
+             padding:8px 14px; border-radius:14px; background:#0B5239; font-size:15px; }
+  #bn-then svg { width:22px; height:22px; fill:#fff; }
+
+  /* ---------------------------------------- Thanh đáy khi đang dẫn đường */
+  #navbar { right:92px; display:flex; align-items:center; gap:12px; padding:12px 12px 12px 22px; }
+  #nb-eta { font-size:28px; font-weight:600; color:var(--good); line-height:1.1; }
+  #nb-meta { font-size:15px; color:var(--text-2); margin-top:2px; }
+  #navbar .grow { flex:1; min-width:0; }
+  #navbar .btn { flex:none; padding:0 22px; }
+  #nb-sim { flex:none; height:44px; padding:0 14px; border-radius:12px; background:var(--surface-hi);
+            font-size:14px; color:var(--text-2); }
+
+  #toast { position:absolute; left:50%; bottom:24px; transform:translateX(-50%); z-index:1200;
+           max-width:70%; padding:14px 22px; border-radius:16px; background:rgba(39,43,49,.97);
+           color:var(--text); font-size:16px; text-align:center; box-shadow:var(--shadow); }
+
+  /* Lớp phủ khởi động / lỗi nặng (thiếu Leaflet trong APK). */
+  #status { position:absolute; inset:0; z-index:1300; display:flex; flex-direction:column;
+            align-items:center; justify-content:center; gap:10px; background:var(--bg);
+            color:var(--text-2); font-size:17px; text-align:center; padding:40px; }
+  #status .head { color:var(--text); font-size:21px; font-weight:600; }
+  #status .code { color:var(--text-3); font-size:13px; font-family:monospace; }
+
+  /* Vị trí xe: chấm khi đứng, mũi tên khi đang dẫn đường. */
+  .me { width:22px; height:22px; border-radius:50%; background:var(--accent); border:3px solid #fff;
+        box-shadow:0 0 0 8px rgba(62,139,255,.25); box-sizing:border-box; }
+  .car { width:44px; height:44px; filter:drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
+  .dest { width:30px; height:30px; }
+  .dest svg { width:30px; height:30px; fill:var(--danger); filter:drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+
+  .leaflet-popup-content-wrapper { background:var(--surface); color:var(--text); border-radius:16px; }
+  .leaflet-popup-tip { background:var(--surface); }
+  .leaflet-popup-content { margin:12px; }
+  .pop-btn { display:block; width:220px; height:52px; margin:6px 0; border-radius:12px;
+             background:var(--surface-alt); font-size:16px; text-align:left; padding:0 16px; }
+  .pop-btn:active { background:var(--surface-hi); }
+  .pop-btn.primary { background:var(--accent); color:#fff; }
+  .leaflet-container a.leaflet-popup-close-button { display:none; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="search">
+  <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+  <input id="q" type="text" placeholder="Bạn muốn đi đâu?" autocomplete="off" spellcheck="false" enterkeyhint="search">
+  <button id="qclear" class="hidden" type="button" aria-label="Xoá">×</button>
+</div>
+<div id="results" class="hidden"></div>
+
+<div id="fabs">
+  <button class="fab" id="fab-locate" type="button" aria-label="Vị trí của tôi">
+    <svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg>
+  </button>
+  <button class="fab" id="fab-theme" type="button" aria-label="Ngày hoặc đêm">
+    <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+  </button>
+  <button class="fab" id="fab-zin" type="button" aria-label="Phóng to">
+    <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+  </button>
+  <button class="fab" id="fab-zout" type="button" aria-label="Thu nhỏ">
+    <svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg>
+  </button>
+</div>
+
+<div id="preview" class="sheet hidden">
+  <div id="pv-name"></div>
+  <div id="pv-addr"></div>
+  <div id="pv-meta"></div>
+  <div class="row">
+    <button class="btn ghost" id="pv-cancel" type="button">Huỷ</button>
+    <button class="btn primary" id="pv-go" type="button" disabled>Bắt đầu</button>
+  </div>
+</div>
+
+<div id="banner" class="hidden">
+  <div id="bn-icon"></div>
+  <div style="min-width:0">
+    <div id="bn-dist"></div>
+    <div id="bn-text"></div>
+  </div>
+  <div id="bn-then" class="hidden"></div>
+</div>
+
+<div id="navbar" class="sheet hidden">
+  <div class="grow">
+    <div id="nb-eta"></div>
+    <div id="nb-meta"></div>
+  </div>
+  <button id="nb-sim" class="hidden" type="button"></button>
+  <button class="btn ghost" id="nb-overview" type="button">Tổng quan</button>
+  <button class="btn danger" id="nb-end" type="button">Kết thúc</button>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<div id="status">
+  <div class="head" id="st-head">Đang mở bản đồ…</div>
+  <div id="st-body">Thư viện bản đồ nằm sẵn trong ứng dụng.</div>
+  <div class="code" id="st-code"></div>
+</div>
+
+<script src="leaflet/leaflet.js"></script>
+<script src="nav.js"></script>
+<script>
+'use strict';
+// Trung tâm mặc định khi chưa có vị trí nào: Hồ Gươm. Không để 0,0 — rơi
+// xuống Vịnh Guinea thì người lái tưởng bản đồ hỏng.
+var DEFAULT = [21.0285, 105.8542];
+var PHOTON = 'https://photon.komoot.io/api/';
+var OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+var NET_TIMEOUT_MS = 12000;
+/** Lệch khỏi lộ trình quá chừng này mét, 3 lần liền, thì tính lại đường. */
+var OFF_ROUTE_M = 60;
+/** Tốc độ xe mô phỏng: 12 m/s ≈ 43 km/h, tốc độ nội đô. */
+var SIM_SPEED = 12;
+/**
+ * Một nhịp mỗi giây, bản đồ NHẢY tới vị trí mới thay vì trượt có hiệu ứng.
+ * Đo trên RPi4: trượt 450 ms mỗi 500 ms (bản đồ vẽ gần như liên tục) kéo dmsd
+ * từ 15 xuống 4–5 hình/giây — WebView và mô hình nhận diện tranh nhau băng
+ * thông bộ nhớ, nâng ưu tiên dmsd lên nice -10 cũng không cứu được. Giám sát
+ * tài xế quan trọng hơn bản đồ mượt.
+ */
+var SIM_TICK_MS = 1000;
+/** Mức phóng khi dẫn đường. 16 chứ không 17: ô nền Esri Dark Gray chỉ có tới
+ *  mức 16, phóng thêm là phóng to ảnh — chữ tên đường nhoè ra. */
+var NAV_ZOOM = 16;
+
+var ICONS = {
+  straight: 'M11 20V8.83l-4.59 4.58L5 12l7-7 7 7-1.41 1.41L13 8.83V20z',
+  left: 'M9 6.5V3L3 9l6 6v-3.5h5a3 3 0 0 1 3 3V21h3v-6.5A6 6 0 0 0 14 8.5H9V6.5z',
+  uturn: 'M17 21V10a5 5 0 0 0-10 0v3.17l-2.59-2.58L3 12l5 5 5-5-1.41-1.41L9 13.17V10a3 3 0 0 1 6 0v11h2z',
+  roundabout: 'M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6v3l4-4-4-4v3zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+  arrive: 'M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z'
+};
+var ROTATE = { 'slight-left': -45, 'sharp-left': -135, 'slight-right': 45, 'sharp-right': 135 };
+var PIN = '<svg viewBox="0 0 24 24"><path d="' + ICONS.arrive + '"/></svg>';
+var CLOCK = '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/></svg>';
+var CUP = '<svg viewBox="0 0 24 24"><path d="M20 3H4v10a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4v-3h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z"/></svg>';
+
+var map, tiles = {}, theme = null;
+var fix = null;              // vị trí GPS mới nhất [lat, lon] (từ Java)
+var parked = null;           // vị trí xe đặt tay (nhấn giữ bản đồ) khi không có GPS
+var meMarker = null, destMarker = null, startMarker = null, routeCasing = null, routeLine = null;
+var dest = null;             // { name, addr, ll }
+var route = null;            // kết quả DmsNav.buildRoute
+var nav = null;              // { along, follow, offCount, sim, simTimer, simFactor }
+var searchTimer = null, searchSeq = 0, tileErrors = 0, tileLoaded = 0;
+
+function el(id) { return document.getElementById(id); }
+function show(id, on) { el(id).classList.toggle('hidden', !on); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+var toastTimer = null;
+function toast(msg, ms) {
+  el('toast').textContent = msg;
+  show('toast', true);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { show('toast', false); }, ms || 3500);
+}
+
+function fail(head, body, code) {
+  el('st-head').textContent = head;
+  el('st-body').textContent = body;
+  el('st-code').textContent = code || '';
+  show('status', true);
+}
+
+window.onerror = function (msg, src, line) {
+  fail('Bản đồ gặp lỗi', 'Chi tiết đã ghi vào nhật ký hệ thống (thẻ DmsMap).', msg + ' @' + line);
+  return false;
+};
+
+function store(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* bộ nhớ trang bị tắt */ }
+}
+function load(key, fallback) {
+  try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+}
+
+/** Gọi mạng có hạn giờ: mạng xe chập chờn thì treo mãi còn tệ hơn báo lỗi. */
+function getJson(url) {
+  var ctl = new AbortController();
+  var t = setTimeout(function () { ctl.abort(); }, NET_TIMEOUT_MS);
+  return fetch(url, { signal: ctl.signal }).then(function (r) {
+    clearTimeout(t);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }, function (e) {
+    clearTimeout(t);
+    throw e;
+  });
+}
+
+// ------------------------------------------------------------ Bản đồ nền
+
+var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+var ESRI_ATTR = 'Esri, HERE, Garmin, &copy; OpenStreetMap';
+
+/** Một lớp ô Esri (thứ tự {z}/{y}/{x} — ngược với chuẩn OSM, không phải lỗi gõ). */
+function esriLayer(service, opts) {
+  var layer = L.tileLayer(ESRI + service + '/MapServer/tile/{z}/{y}/{x}', Object.assign({
+    maxZoom: 19, maxNativeZoom: 16, keepBuffer: 4, attribution: ESRI_ATTR
+  }, opts || {}));
+  layer.on('tileerror', function () {
+    tileErrors++;
+    if (tileErrors === 4) toast('Không tải được bản đồ. Kiểm tra kết nối Internet của xe.', 6000);
+  });
+  layer.on('tileload', function () { tileLoaded++; tileErrors = 0; });
+  return layer;
+}
+
+function makeTiles(kind) {
+  if (kind === 'night') {
+    return L.layerGroup([esriLayer('Canvas/World_Dark_Gray_Base'),
+                         esriLayer('Canvas/World_Dark_Gray_Reference', { attribution: '' })]);
+  }
+  return esriLayer('World_Street_Map', { maxNativeZoom: 19 });
+}
+
+function autoTheme() {
+  var h = new Date().getHours();
+  return h >= 6 && h < 18 ? 'day' : 'night';
+}
+
+function setTheme(t) {
+  if (t === theme) return;
+  if (theme) map.removeLayer(tiles[theme]);
+  theme = t;
+  tiles[t].addTo(map);
+  document.body.classList.toggle('day', t === 'day');
+}
+
+function boot() {
+  if (typeof L === 'undefined' || typeof DmsNav === 'undefined') {
+    fail('Thiếu thư viện bản đồ',
+         'Tệp leaflet.js hoặc nav.js không có trong ứng dụng. Đây là lỗi đóng gói, không phải lỗi mạng.',
+         'L=' + (typeof L) + ' DmsNav=' + (typeof DmsNav));
+    return;
+  }
+  parked = load('dms.parked', null);
+  var start = parked || DEFAULT;
+  map = L.map('map', { zoomControl: false, attributionControl: true, zoomSnap: 0.5, tap: true })
+         .setView(start, 15);
+  map.attributionControl.setPrefix(false);
+  map.attributionControl.setPosition('bottomright');
+  tiles.night = makeTiles('night');
+  tiles.day = makeTiles('day');
+  setTheme(load('dms.theme', null) || autoTheme());
+  if (parked) drawMe(parked);
+
+  map.on('dragstart', function () { if (nav) nav.follow = false; updateLocateFab(); });
+  map.on('contextmenu', onLongPress);
+  map.on('click', function () { closeResults(); el('q').blur(); });
+
+  el('fab-locate').onclick = recenter;
+  el('fab-theme').onclick = function () {
+    var t = theme === 'day' ? 'night' : 'day';
+    setTheme(t);
+    store('dms.theme', t);
+  };
+  el('fab-zin').onclick = function () { map.zoomIn(); };
+  el('fab-zout').onclick = function () { map.zoomOut(); };
+  el('q').addEventListener('input', onQuery);
+  el('q').addEventListener('focus', function () { if (!el('q').value) showRecents(); });
+  el('q').addEventListener('keydown', function (e) { if (e.key === 'Enter') runSearch(el('q').value, true); });
+  el('qclear').onclick = function () { el('q').value = ''; show('qclear', false); closeResults(); el('q').focus(); };
+  el('pv-cancel').onclick = clearRoute;
+  el('pv-go').onclick = startNav;
+  el('nb-end').onclick = endNav;
+  el('nb-overview').onclick = overview;
+  el('nb-sim').onclick = function () {
+    if (!nav) return;
+    nav.simFactor = nav.simFactor === 1 ? 4 : 1;
+    renderSimChip();
+  };
+  show('status', false);
+}
+
+// ---------------------------------------------------------- Vị trí xe
+
+/** Điểm xuất phát: GPS nếu có, rồi vị trí đặt tay, rồi tâm bản đồ. */
+function origin() {
+  if (fix) return fix;
+  if (parked) return parked;
+  var c = map.getCenter();
+  return [c.lat, c.lng];
+}
+
+function drawMe(ll, bearing) {
+  var navigating = !!nav;
+  var html = navigating
+    ? '<svg class="car" viewBox="0 0 44 44" style="transform:rotate(' + (bearing || 0) + 'deg)">'
+      + '<circle cx="22" cy="22" r="20" fill="rgba(62,139,255,.22)"/>'
+      + '<path d="M22 6 34 36 22 29 10 36z" fill="#3E8BFF" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>'
+    : '<div class="me"></div>';
+  var size = navigating ? 44 : 22;
+  var icon = L.divIcon({ className: '', html: html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+  if (!meMarker) {
+    meMarker = L.marker(ll, { icon: icon, zIndexOffset: 1000, interactive: false }).addTo(map);
+  } else {
+    meMarker.setLatLng(ll);
+    meMarker.setIcon(icon);
+  }
+}
+
+function recenter() {
+  if (nav) {
+    nav.follow = true;
+    nav.zoomTo = NAV_ZOOM;
+    updateLocateFab();
+    follow(true);
+    return;
+  }
+  if (!fix && !parked) {
+    toast('Xe chưa có GPS. Nhấn giữ trên bản đồ để đặt vị trí xe.', 5000);
+    return;
+  }
+  map.setView(origin(), Math.max(map.getZoom(), 16));
+}
+
+function updateLocateFab() {
+  el('fab-locate').classList.toggle('on', !!(nav && nav.follow));
+}
+
+function onLongPress(e) {
+  var ll = [e.latlng.lat, e.latlng.lng];
+  var box = document.createElement('div');
+  var go = document.createElement('button');
+  go.className = 'pop-btn primary';
+  go.textContent = 'Chỉ đường tới đây';
+  go.onclick = function () {
+    map.closePopup();
+    chooseDest({ name: 'Điểm đã chọn', addr: ll[0].toFixed(5) + ', ' + ll[1].toFixed(5), ll: ll });
+  };
+  box.appendChild(go);
+  if (!fix) {
+    var here = document.createElement('button');
+    here.className = 'pop-btn';
+    here.textContent = 'Đặt vị trí xe ở đây';
+    here.onclick = function () {
+      map.closePopup();
+      parked = ll;
+      store('dms.parked', ll);
+      drawMe(ll);
+      toast('Đã đặt vị trí xe. Lộ trình sẽ bắt đầu từ đây.');
+    };
+    box.appendChild(here);
+  }
+  L.popup({ closeButton: false, offset: [0, -4] }).setLatLng(e.latlng).setContent(box).openOn(map);
+}
+
+// ------------------------------------------------------------ Tìm kiếm
+
+function onQuery() {
+  var q = el('q').value.trim();
+  show('qclear', q.length > 0);
+  clearTimeout(searchTimer);
+  if (q.length < 3) {
+    if (!q) showRecents(); else closeResults();
+    return;
+  }
+  // Chờ người dùng ngừng gõ: Photon là dịch vụ miễn phí dùng chung, và gõ
+  // trên bàn phím xe vốn đã chậm — mỗi phím một truy vấn là phí phạm.
+  searchTimer = setTimeout(function () { runSearch(q, false); }, 450);
+}
+
+function placeText(p) {
+  var name = p.name || [p.street, p.housenumber].filter(Boolean).join(' ') || 'Địa điểm';
+  var parts = [];
+  [p.street && p.name ? [p.housenumber, p.street].filter(Boolean).join(' ') : null,
+   p.district, p.city, p.county, p.state].forEach(function (x) {
+    if (x && parts.indexOf(x) < 0 && x !== name) parts.push(x);
+  });
+  return { name: name, addr: parts.slice(0, 3).join(', ') };
+}
+
+function runSearch(q, immediate) {
+  q = (q || '').trim();
+  if (!q) return;
+  var seq = ++searchSeq;
+  var o = origin();
+  renderResults('Đang tìm…', []);
+  getJson(PHOTON + '?q=' + encodeURIComponent(q) + '&limit=8&lat=' + o[0] + '&lon=' + o[1])
+    .then(function (data) {
+      if (seq !== searchSeq) return;   // đã có truy vấn mới hơn
+      var items = (data.features || []).map(function (f) {
+        var t = placeText(f.properties || {});
+        var ll = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+        return { name: t.name, addr: t.addr, ll: ll, dist: DmsNav.haversine(o, ll) };
+      });
+      renderResults(items.length ? null : 'Không tìm thấy “' + q + '”.', items);
+    })
+    .catch(function () {
+      if (seq !== searchSeq) return;
+      renderResults('Không tìm được: xe chưa có Internet hoặc máy chủ tìm kiếm không phản hồi.', []);
+    });
+}
+
+function renderResults(message, items, header, icon) {
+  var box = el('results');
+  box.innerHTML = '';
+  if (header) box.insertAdjacentHTML('beforeend', '<div class="res-head">' + esc(header) + '</div>');
+  if (message) box.insertAdjacentHTML('beforeend', '<div class="res-empty">' + esc(message) + '</div>');
+  items.forEach(function (it) {
+    var b = document.createElement('button');
+    b.className = 'res';
+    b.type = 'button';
+    b.innerHTML = '<span class="pin">' + (icon || PIN) + '</span><span class="txt"><div class="t">'
+      + esc(it.name) + '</div>' + (it.addr ? '<div class="s">' + esc(it.addr) + '</div>' : '')
+      + '</span>' + (it.dist != null ? '<span class="d">' + DmsNav.formatDistance(it.dist) + '</span>' : '');
+    b.onclick = function () { chooseDest(it); };
+    box.appendChild(b);
+  });
+  show('results', true);
+}
+
+function closeResults() { show('results', false); }
+
+function showRecents() {
+  var recents = load('dms.recents', []);
+  if (!recents.length) { closeResults(); return; }
+  renderResults(null, recents, 'Gần đây', CLOCK);
+}
+
+function remember(place) {
+  var list = load('dms.recents', []).filter(function (p) { return p.name !== place.name; });
+  list.unshift({ name: place.name, addr: place.addr, ll: place.ll });
+  store('dms.recents', list.slice(0, 6));
+}
+
+/** Java gọi khi tài xế buồn ngủ và bấm "Tìm chỗ nghỉ": quán cà phê gần nhất. */
+function dmsFindRest() {
+  if (!map) return 'no-map';
+  if (nav) endNav();
+  var o = origin();
+  var seq = ++searchSeq;
+  renderResults('Đang tìm chỗ nghỉ gần bạn…', [], 'Chỗ nghỉ gần đây', CUP);
+  getJson(PHOTON + '?q=cafe&osm_tag=amenity:cafe&limit=15&lat=' + o[0] + '&lon=' + o[1])
+    .then(function (data) {
+      if (seq !== searchSeq) return;
+      var items = (data.features || []).map(function (f) {
+        var t = placeText(f.properties || {});
+        var ll = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+        return { name: t.name, addr: t.addr, ll: ll, dist: DmsNav.haversine(o, ll) };
+      }).filter(function (it) { return it.dist < 30000; })
+        .sort(function (a, b) { return a.dist - b.dist; }).slice(0, 6);
+      renderResults(items.length ? null : 'Không tìm thấy quán cà phê nào trong bán kính 30 km.',
+                    items, 'Chỗ nghỉ gần đây', CUP);
+    })
+    .catch(function () {
+      if (seq !== searchSeq) return;
+      renderResults('Không tìm được: xe chưa có Internet.', [], 'Chỗ nghỉ gần đây', CUP);
+    });
+  return 'ok';
+}
+
+// ------------------------------------------------------------ Lộ trình
+
+function chooseDest(place) {
+  closeResults();
+  el('q').blur();
+  el('q').value = place.name;
+  show('qclear', true);
+  remember(place);
+  dest = place;
+  if (destMarker) map.removeLayer(destMarker);
+  destMarker = L.marker(place.ll, {
+    icon: L.divIcon({ className: 'dest', html: PIN, iconSize: [30, 30], iconAnchor: [15, 28] })
+  }).addTo(map);
+  el('pv-name').textContent = place.name;
+  el('pv-addr').textContent = place.addr || '';
+  el('pv-meta').textContent = 'Đang tìm đường…';
+  el('pv-go').disabled = true;
+  show('preview', true);
+  fetchRoute(origin(), place.ll, function (r) {
+    el('pv-meta').innerHTML = '<b>' + DmsNav.formatDuration(r.duration) + '</b>'
+      + DmsNav.formatDistance(r.total) + (fix ? '' : ' · từ ' + (parked ? 'vị trí xe đã đặt' : 'tâm bản đồ'));
+    el('pv-go').disabled = false;
+    fitRoute();
+  }, function (msg) {
+    el('pv-meta').textContent = msg;
+  });
+}
+
+function fetchRoute(from, to, done, failed) {
+  var url = OSRM + from[1] + ',' + from[0] + ';' + to[1] + ',' + to[0]
+          + '?overview=false&steps=true&geometries=geojson';
+  getJson(url).then(function (data) {
+    if (data.code !== 'Ok' || !data.routes || !data.routes.length) {
+      failed('Không tìm được đường lái xe tới điểm này.');
+      return;
+    }
+    route = DmsNav.buildRoute(data.routes[0]);
+    drawRoute();
+    done(route);
+  }).catch(function () {
+    failed('Không tính được lộ trình: xe chưa có Internet hoặc máy chủ chỉ đường bận.');
+  });
+}
+
+function drawRoute() {
+  if (routeCasing) map.removeLayer(routeCasing);
+  if (routeLine) map.removeLayer(routeLine);
+  if (startMarker) map.removeLayer(startMarker);
+  // Điểm xuất phát luôn được đánh dấu: không có GPS thì nó là tâm bản đồ lúc
+  // tìm đường, và người lái cần THẤY lộ trình bắt đầu từ đâu.
+  startMarker = L.circleMarker(route.coords[0], { radius: 8, color: '#fff', weight: 3,
+                                                  fillColor: '#3E8BFF', fillOpacity: 1 }).addTo(map);
+  routeCasing = L.polyline(route.coords, { color: '#0B3E8A', weight: 11, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+  routeLine = L.polyline(route.coords, { color: '#3E8BFF', weight: 7, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+}
+
+/**
+ * Khung lộ trình chừa chỗ cho ô tìm kiếm (trên) và thẻ xem trước (dưới).
+ * Không hiệu ứng: một phép phóng có hiệu ứng mà kết thúc SAU khi đã bấm
+ * "Bắt đầu" sẽ kéo bản đồ dẫn đường về mức phóng của khung tổng quan.
+ */
+function fitRoute() {
+  if (!routeLine) return;
+  map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [40, 100], paddingBottomRight: [100, 210], animate: false });
+}
+
+function clearRoute() {
+  if (nav) endNav();
+  [routeCasing, routeLine, destMarker, startMarker].forEach(function (l) { if (l) map.removeLayer(l); });
+  routeCasing = routeLine = destMarker = startMarker = null;
+  route = dest = null;
+  show('preview', false);
+  el('q').value = '';
+  show('qclear', false);
+}
+
+// -------------------------------------------------------- Dẫn đường
+
+function startNav() {
+  if (!route) return;
+  nav = { along: 0, follow: true, offCount: 0, sim: !fix, simTimer: null, simFactor: 1, zoomTo: NAV_ZOOM };
+  map.stop();
+  show('preview', false);
+  show('search', false);
+  closeResults();
+  show('banner', true);
+  show('navbar', true);
+  updateLocateFab();
+  if (nav.sim) {
+    // Không có GPS: chạy xe ảo dọc lộ trình để chỉ đường vẫn xem được từ đầu
+    // tới cuối. Chip trên thanh đáy luôn nói rõ đây là MÔ PHỎNG. Vẽ xe ở điểm
+    // xuất phát NGAY: follow() cần marker để biết bám vào đâu.
+    drawMe(DmsNav.pointAt(route, 0), DmsNav.bearingAt(route, 0));
+    nav.simTimer = setInterval(simStep, SIM_TICK_MS);
+  } else {
+    onFix(fix);
+  }
+  renderSimChip();
+  renderNav();
+  follow(true);
+}
+
+function renderSimChip() {
+  show('nb-sim', !!(nav && nav.sim));
+  if (nav && nav.sim) el('nb-sim').textContent = 'Mô phỏng ' + nav.simFactor + '×';
+}
+
+function simStep() {
+  if (!nav || !route) return;
+  nav.along = Math.min(route.total, nav.along + SIM_SPEED * nav.simFactor * SIM_TICK_MS / 1000);
+  drawMe(DmsNav.pointAt(route, nav.along), DmsNav.bearingAt(route, nav.along));
+  renderNav();
+  follow(false);
+}
+
+function onFix(ll) {
+  if (!nav || nav.sim || !route) return;
+  var at = DmsNav.locate(route, ll);
+  if (at.offRoute > OFF_ROUTE_M) {
+    nav.offCount++;
+    if (nav.offCount >= 3) reroute(ll);
+  } else {
+    nav.offCount = 0;
+    nav.along = Math.max(nav.along, at.along);   // GPS rung thì không lùi băng chỉ đường
+  }
+  drawMe(ll, DmsNav.bearingAt(route, nav.along));
+  renderNav();
+  follow(false);
+}
+
+function reroute(ll) {
+  nav.offCount = -1000;  // chặn tính lại chồng lên nhau khi mạng chậm
+  toast('Đang tìm đường mới…');
+  fetchRoute(ll, dest.ll, function () {
+    nav.along = 0;
+    nav.offCount = 0;
+    renderNav();
+  }, function (msg) {
+    nav.offCount = 0;
+    toast(msg, 5000);
+  });
+}
+
+function iconSvg(key) {
+  var path = ICONS[key] || (ROTATE[key] != null ? ICONS.straight : ICONS[key.replace('right', 'left')]) || ICONS.straight;
+  var t = ROTATE[key] != null ? 'rotate(' + ROTATE[key] + ' 12 12)' : (key === 'right' ? 'translate(24 0) scale(-1 1)' : '');
+  return '<svg viewBox="0 0 24 24"><path transform="' + t + '" d="' + path + '"/></svg>';
+}
+
+function renderNav() {
+  if (!nav || !route) return;
+  var p = DmsNav.progress(route, nav.along);
+  if (p.arrived) {
+    el('bn-icon').innerHTML = iconSvg('arrive');
+    el('bn-dist').textContent = 'Đã đến nơi';
+    el('bn-text').textContent = dest ? dest.name : '';
+    show('bn-then', false);
+    el('nb-eta').textContent = 'Đã đến';
+    el('nb-meta').textContent = dest ? dest.name : '';
+    if (nav.simTimer) { clearInterval(nav.simTimer); nav.simTimer = null; }
+    return;
+  }
+  el('bn-icon').innerHTML = iconSvg(p.next.icon);
+  el('bn-dist').textContent = DmsNav.formatDistance(p.toNext);
+  el('bn-text').textContent = p.next.instruction;
+  // "Sau đó": chỉ khi ngã rẽ kế tiếp tới rất sát — đúng lúc tài xế cần biết
+  // chuyển làn trước.
+  var soon = p.after && (p.after.start - p.next.start) < 200;
+  show('bn-then', !!soon);
+  if (soon) el('bn-then').innerHTML = 'Sau đó ' + iconSvg(p.after.icon);
+  var eta = new Date(Date.now() + p.remainingSeconds * 1000 / (nav.sim ? nav.simFactor : 1));
+  el('nb-eta').textContent = DmsNav.formatClock(eta);
+  el('nb-meta').textContent = DmsNav.formatDuration(p.remainingSeconds) + ' · ' + DmsNav.formatDistance(p.remaining);
+}
+
+/**
+ * Bám theo xe; đặt xe ở 2/3 dưới màn hình để nhìn thấy đường phía trước.
+ *
+ * Mức phóng mong muốn (nav.zoomTo) được thử lại ở MỌI nhịp cho tới khi ăn:
+ * nếu hiệu ứng fitBounds của bước xem trước còn đang chạy, Leaflet kết thúc
+ * nó SAU lệnh setView của ta và đặt lại mức phóng cũ — một lệnh duy nhất lúc
+ * bấm "Bắt đầu" là không đủ (đã gặp: dẫn đường ở mức 13, xe bé như hạt bụi).
+ */
+function follow(force) {
+  if (!nav || !nav.follow || !meMarker) return;
+  // Chỉ xoá khi mức phóng đã ĐỨNG ở đích từ nhịp trước, không phải ngay sau setView.
+  if (nav.zoomTo && map.getZoom() === nav.zoomTo) nav.zoomTo = null;
+  var z = nav.zoomTo || map.getZoom();
+  var size = map.getSize();
+  var car = map.project(meMarker.getLatLng(), z);
+  var center = map.unproject(car.subtract([0, size.y * 0.18]), z);
+  map.setView(center, z, { animate: false });
+}
+
+function overview() {
+  if (!nav) return;
+  nav.follow = false;
+  updateLocateFab();
+  map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [40, 150], paddingBottomRight: [100, 120], animate: false });
+}
+
+function endNav() {
+  if (!nav) return;
+  if (nav.simTimer) clearInterval(nav.simTimer);
+  nav = null;
+  show('banner', false);
+  show('navbar', false);
+  show('search', true);
+  updateLocateFab();
+  var here = fix || parked;
+  if (meMarker && !here) { map.removeLayer(meMarker); meMarker = null; }
+  else if (here) drawMe(here);
+  if (route) { show('preview', true); fitRoute(); }
+}
+
+// ----------------------------------------------------- Giao tiếp với Java
+
+// Java gọi qua evaluateJavascript khi LocationManager có vị trí mới.
+function dmsSetPosition(lat, lon, accuracy) {
+  if (!map) return 'no-map';
+  var first = !fix;
+  fix = [lat, lon];
+  if (nav && !nav.sim) {
+    onFix(fix);
+  } else if (!nav) {
+    drawMe(fix);
+    if (first) map.setView(fix, 16);
+  }
+  return 'ok';
+}
+
+/** Java báo mất/có mạng (ConnectivityManager), để nói rõ thay vì im lặng. */
+function dmsNetwork(online) {
+  if (!online) toast('Xe chưa có Internet: bản đồ và tìm đường tạm thời không dùng được.', 6000);
+  return 'ok';
+}
+
+/**
+ * Java hỏi trạng thái thật của trang thay vì đoán từ onPageFinished.
+ * Trả chuỗi khoá=giá trị, không phải JSON: giá trị đi qua evaluateJavascript
+ * bị bọc thêm một lớp trích dẫn, và không có dấu nháy thì không có gì để thoát sai.
+ */
+function dmsStatus() {
+  return 'leaflet=' + (typeof L !== 'undefined' ? 1 : 0)
+       + ';nav=' + (typeof DmsNav !== 'undefined' ? 1 : 0)
+       + ';map=' + (map ? 1 : 0)
+       + ';tiles=' + tileLoaded
+       + ';tileerrors=' + tileErrors
+       + ';fix=' + (fix ? 1 : 0)
+       + ';route=' + (route ? 1 : 0)
+       + ';navigating=' + (nav ? (nav.sim ? 'sim' : 'gps') : 0);
+}
+
+boot();
+</script>
+</body>
+</html>

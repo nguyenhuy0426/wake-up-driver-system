@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Kích thước theo ràng buộc xe, không theo thẩm mỹ điện thoại: vùng chạm tối
+  thiểu 76dp (xe xóc, liếc mắt dưới 2 s), chữ tối thiểu 14sp ở khoảng cách
+  khoảng 70 cm. Vùng nội dung thật của head unit này chỉ khoảng 1280x548dp sau khi
+  trừ thanh hệ thống, nên khoảng trắng phải dè sẻn ở chiều dọc.
+-->
+<resources>
+    <dimen name="nav_width">96dp</dimen>
+    <dimen name="nav_item">76dp</dimen>
+    <dimen name="touch_min">76dp</dimen>
+    <dimen name="gap_sm">10dp</dimen>
+    <dimen name="gap">16dp</dimen>
+    <dimen name="gap_lg">24dp</dimen>
+    <dimen name="card_pad">22dp</dimen>
+    <dimen name="radius">24dp</dimen>
+    <dimen name="radius_sm">16dp</dimen>
+    <dimen name="home_panel">420dp</dimen>
+
+    <dimen name="text_hero">40sp</dimen>
+    <dimen name="text_title">26sp</dimen>
+    <dimen name="text_section">18sp</dimen>
+    <dimen name="text_body">16sp</dimen>
+    <dimen name="text_label">14sp</dimen>
+</resources>

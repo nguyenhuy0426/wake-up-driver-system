@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Bảng màu HMI. Nền gần đen, bề mặt than chì, MỘT màu nhấn (xanh lam) cho
+  thứ chạm được, và ba màu ngữ nghĩa chỉ dùng cho trạng thái tài xế.
+
+  Tối là mặc định có chủ ý: màn hình sáng trắng ban đêm làm giãn đồng tử và
+  tài xế mất thị lực đêm vài giây sau khi rời mắt khỏi màn hình.
+
+  Màu ngữ nghĩa KHÔNG được dùng để trang trí. Xanh lá trên một nút bấm sẽ
+  dạy tài xế rằng xanh lá nghĩa là "bấm được", và rồi thẻ "Bạn đang tỉnh táo"
+  mất nghĩa.
+-->
+<resources>
+    <color name="bg">#FF0A0B0D</color>
+    <color name="surface">#FF15171B</color>
+    <color name="surface_alt">#FF1E2126</color>
+    <color name="surface_hi">#FF272B31</color>
+    <color name="stroke">#1AFFFFFF</color>
+    <color name="stroke_strong">#33FFFFFF</color>
+
+    <color name="text_primary">#FFF4F5F7</color>
+    <color name="text_secondary">#FFA2A8B1</color>
+    <color name="text_dim">#FF6B717A</color>
+
+    <color name="accent">#FF3E8BFF</color>
+    <color name="accent_soft">#263E8BFF</color>
+    <color name="accent_pressed">#FF6BA5FF</color>
+    <color name="on_accent">#FFFFFFFF</color>
+
+    <color name="good">#FF34D399</color>
+    <color name="good_soft">#2234D399</color>
+    <color name="warn">#FFFFB547</color>
+    <color name="warn_soft">#22FFB547</color>
+    <color name="danger">#FFFF5A5A</color>
+    <color name="danger_soft">#2EFF5A5A</color>
+    <color name="unknown">#FF8A919B</color>
+
+    <color name="bubble_user">#FF1F3354</color>
+    <color name="bubble_bot">#FF1B1E23</color>
+</resources>

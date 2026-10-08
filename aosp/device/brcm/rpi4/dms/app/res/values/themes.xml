@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Theme riêng thay vì @android:style/Theme.DeviceDefault trần.
+
+  Lý do tồn tại của tệp này là một dòng: windowNoTitle. Theme.DeviceDefault
+  trên bản dựng car kèm một ActionBar cao ~100dp màu accent hệ thống. Trên head
+  unit 1443x811dp nó ăn mất 1/6 chiều cao và che luôn phần đầu của thanh điều
+  hướng dọc — mục đầu tiên ("Tổng quan") biến mất khỏi màn hình mà không có
+  dấu hiệu gì là nó từng ở đó.
+
+  App này tự vẽ thanh tiêu đề của mình trong nav rail, nên ActionBar của hệ
+  thống chỉ là một bản sao thứ hai, xấu hơn, và tốn chỗ.
+-->
+<resources>
+    <style name="Theme.Dms" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/bg</item>
+
+        <!-- Thanh hệ thống trong suốt: cửa sổ đằng nào cũng tràn ra dưới chúng
+             (Android 15 bắt buộc edge-to-edge), nên vẽ nền cho chúng chỉ tạo
+             ra hai dải màu lệch tông. Chỗ trống được trả lại bằng padding từ
+             window insets — xem DmsMonitorActivity.fitSystemBars. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_dim</item>
+    </style>
+</resources>

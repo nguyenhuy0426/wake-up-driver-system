@@ -30,7 +30,7 @@ MARK='# DMS: driver monitoring daemon'
 # TRƯỚC khi chép, để lỗi nói đúng nguyên nhân thay vì hiện ra sau đó ở Soong.
 # .tflite bị .gitignore chặn (nhị phân, sinh lại được), nên máy mới clone sẽ
 # thiếu — đó là tình huống bình thường, không phải hỏng.
-NEED_MODELS=(metrics.json eye_state_int8.tflite yawn_int8.tflite)
+NEED_MODELS=(metrics.json eye_state_int8.tflite yawn_int8.tflite blazeface.tflite face_mesh.tflite)
 missing=()
 for m in "${NEED_MODELS[@]}"; do
   [ -f "$REPO/native/models/$m" ] || missing+=("$m")

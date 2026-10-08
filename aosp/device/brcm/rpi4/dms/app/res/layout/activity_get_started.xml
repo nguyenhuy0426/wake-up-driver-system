@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/gs_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:background="@color/bg">
+
+    <!-- Cột trái: thương hiệu. Cột phải: nội dung từng trang. Bố cục hai cột
+         vì màn hình xe là ngang; xếp dọc kiểu điện thoại sẽ thừa hai bên. -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="2"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:background="@color/surface"
+        android:paddingStart="48dp"
+        android:paddingEnd="32dp">
+
+        <ImageView
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:src="@drawable/ic_shield"
+            android:tint="@color/accent"
+            android:contentDescription="@string/product_name" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/gap_lg"
+            android:text="@string/product_name"
+            android:textColor="@color/text_primary"
+            android:textSize="40sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.01" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/product_tagline"
+            android:textColor="@color/accent"
+            android:textSize="@dimen/text_section" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="3"
+        android:orientation="vertical"
+        android:paddingStart="48dp"
+        android:paddingEnd="48dp"
+        android:paddingTop="40dp"
+        android:paddingBottom="32dp">
+
+        <LinearLayout
+            android:id="@+id/gs_dots"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/gs_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_primary"
+            android:textSize="34sp"
+            android:textStyle="bold"
+            android:lineSpacingMultiplier="1.1" />
+
+        <TextView
+            android:id="@+id/gs_body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/gap"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/text_section"
+            android:lineSpacingMultiplier="1.4" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <Button
+                android:id="@+id/gs_skip"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/touch_min"
+                android:minWidth="130dp"
+                android:background="@drawable/bg_button_ghost"
+                android:textColor="@color/text_secondary"
+                android:textAllCaps="false"
+                android:textSize="@dimen/text_body"
+                android:text="@string/gs_skip" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/gs_back"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/touch_min"
+                android:minWidth="140dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_button_ghost"
+                android:textColor="@color/text_primary"
+                android:textAllCaps="false"
+                android:textSize="@dimen/text_body"
+                android:text="@string/gs_back" />
+
+            <Button
+                android:id="@+id/gs_next"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/touch_min"
+                android:minWidth="200dp"
+                android:background="@drawable/bg_button"
+                android:textColor="@color/on_accent"
+                android:textStyle="bold"
+                android:textAllCaps="false"
+                android:textSize="@dimen/text_body"
+                android:text="@string/gs_next" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

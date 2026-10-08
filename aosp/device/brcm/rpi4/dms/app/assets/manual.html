@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hướng dẫn sử dụng</title>
+<style>
+  :root {
+    --bg:#0C1114; --surface:#172228; --alt:#22333C; --stroke:#344953;
+    --fg:#F2EEE5; --fg2:#B6C3C6; --dim:#7B8E96;
+    --accent:#6F8F9B; --warn:#E7B969; --danger:#D85A4F; --good:#72B6A5;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--fg);
+    font:16px/1.6 -apple-system, Roboto, sans-serif;
+  }
+  .wrap { display:flex; min-height:100vh; }
+  nav {
+    width:230px; flex:0 0 230px; background:var(--surface);
+    border-right:1px solid var(--stroke); padding:24px 12px;
+    position:sticky; top:0; height:100vh; overflow:auto;
+  }
+  nav h2 { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--fg2); margin:0 0 12px 10px; }
+  nav a {
+    display:block; padding:12px 12px; border-radius:10px; color:var(--fg2);
+    text-decoration:none; font-size:14px;
+  }
+  nav a:hover { background:var(--alt); color:var(--fg); }
+  main { flex:1; padding:40px 48px 96px; max-width:900px; }
+  h1 { font-size:38px; margin:0 0 6px; letter-spacing:-.01em; }
+  .sub { color:var(--accent); font-size:17px; margin:0 0 40px; }
+  h2.sec { font-size:24px; margin:48px 0 14px; padding-top:12px; border-top:1px solid var(--stroke); }
+  h3 { font-size:17px; margin:26px 0 8px; color:var(--fg); }
+  p, li { color:var(--fg2); }
+  ol, ul { padding-left:22px; }
+  li { margin:8px 0; }
+  code { background:var(--alt); border:1px solid var(--stroke); border-radius:6px; padding:2px 6px; font-size:14px; color:var(--fg); }
+  table { width:100%; border-collapse:collapse; margin:16px 0; font-size:15px; }
+  th, td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--stroke); vertical-align:top; }
+  th { color:var(--fg2); font-size:12px; text-transform:uppercase; letter-spacing:.1em; font-weight:600; }
+  td:first-child { white-space:nowrap; color:var(--fg); }
+  .card { background:var(--surface); border:1px solid var(--stroke); border-radius:16px; padding:22px 24px; margin:18px 0; }
+  .note { border-left:3px solid var(--accent); }
+  .warn { border-left:3px solid var(--warn); }
+  .danger { border-left:3px solid var(--danger); }
+  .card p:first-child { margin-top:0; }
+  .card p:last-child { margin-bottom:0; }
+  .kss { display:flex; gap:4px; margin:14px 0; }
+  .kss div { flex:1; height:44px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:600; color:#06231C; }
+  .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <h2>Nội dung</h2>
+  <a href="#gioithieu">1. Hệ thống làm gì</a>
+  <a href="#batdau">2. Bắt đầu</a>
+  <a href="#doc">3. Đọc màn hình</a>
+  <a href="#kss">4. Thang KSS &amp; PERCLOS</a>
+  <a href="#canhbao">5. Khi có cảnh báo</a>
+  <a href="#map">6. Bản đồ</a>
+  <a href="#tro-ly">7. Trợ lý AI</a>
+  <a href="#nguon">8. Nguồn &amp; tự khởi động</a>
+  <a href="#suco">9. Xử lý sự cố</a>
+  <a href="#rieng-tu">10. Quyền riêng tư</a>
+  <a href="#gioihan">11. Giới hạn</a>
+</nav>
+
+<main>
+<h1>Hướng dẫn sử dụng</h1>
+<p class="sub">Vigil DMS — hệ thống giám sát tài xế trên Raspberry Pi 4</p>
+
+<h2 class="sec" id="gioithieu">1. Hệ thống làm gì</h2>
+<p>Một camera hướng vào mặt tài xế ghi hình liên tục. Phần mềm trên xe đo độ mở của mắt,
+tần suất chớp và tư thế đầu, rồi quy ra một mức buồn ngủ theo thang KSS. Khi mức này vượt
+ngưỡng, xe phát cảnh báo bằng còi và đèn.</p>
+
+<div class="card note">
+<p><strong>Toàn bộ xử lý diễn ra trên xe.</strong> Hình ảnh khuôn mặt không được lưu và không
+rời khỏi Raspberry Pi. Chỉ có các con số kết quả (mức KSS, PERCLOS, tình trạng cảm biến) được
+truyền đi trong nội bộ xe.</p>
+</div>
+
+<h3>Đường đi của tín hiệu</h3>
+<p>Camera → nhận diện khuôn mặt và điểm mốc mắt → tính PERCLOS → quy ra KSS →
+ghi vào VHAL (để màn hình này đọc) và gửi khung CAN 500&nbsp;kbit/s →
+vi điều khiển ESP32-C3 → còi và đèn cảnh báo.</p>
+
+<h2 class="sec" id="batdau">2. Bắt đầu</h2>
+<ol>
+  <li>Bật nguồn xe. Hệ thống tự khởi động; không cần thao tác gì.</li>
+  <li>Chờ khoảng 30–60 giây để camera và mô hình nạp xong. Trong thời gian này ô
+      <em>Hiệu chuẩn</em> hiển thị <span class="pill" style="background:#E7B969">ĐANG HIỆU CHUẨN</span>.</li>
+  <li>Ngồi vào tư thế lái bình thường, nhìn thẳng về phía trước khoảng 20 giây.
+      Hệ thống lấy đây làm chuẩn cho trạng thái mắt mở của riêng bạn.</li>
+  <li>Khi cả bốn ô sức khoẻ chuyển xanh, hệ thống đã sẵn sàng.</li>
+</ol>
+
+<div class="card warn">
+<p><strong>Hiệu chuẩn cần bạn tỉnh táo.</strong> Nếu bạn hiệu chuẩn trong lúc đã buồn ngủ,
+hệ thống sẽ coi trạng thái mắt lim dim là bình thường và cảnh báo muộn. Hãy khởi động xe
+trước khi bạn mệt.</p>
+</div>
+
+<h2 class="sec" id="doc">3. Đọc màn hình Tổng quan</h2>
+
+<h3>Thẻ trạng thái tài xế</h3>
+<p>Dòng chữ lớn là kết luận hiện tại của hệ thống. Chấm tròn bên trái đổi màu:</p>
+<table>
+  <tr><th>Màu</th><th>Nghĩa</th></tr>
+  <tr><td><span class="pill" style="background:#72B6A5">Xanh</span></td><td>KSS 1–6: tỉnh táo tới hơi mệt. Bình thường.</td></tr>
+  <tr><td><span class="pill" style="background:#E7B969">Vàng</span></td><td>KSS 7–8: buồn ngủ. Nên tìm chỗ dừng.</td></tr>
+  <tr><td><span class="pill" style="background:#D85A4F">Đỏ</span></td><td>KSS 9 hoặc lỗi hệ thống. Dừng xe ngay khi an toàn.</td></tr>
+  <tr><td><span class="pill" style="background:#7B8794">Xám</span></td><td>Không kết luận được. Xem mục Xử lý sự cố.</td></tr>
+</table>
+
+<div class="card danger">
+<p><strong>Xám không có nghĩa là an toàn.</strong> Nó có nghĩa là hệ thống <em>không biết</em> —
+camera bị che, thiếu sáng, hoặc tiến trình giám sát đã dừng. Trong trạng thái này bạn không
+được cảnh báo, kể cả khi bạn thực sự buồn ngủ.</p>
+</div>
+
+<h3>Dòng tuổi dữ liệu</h3>
+<p>Dưới dòng trạng thái có ghi giá trị được cập nhật cách đây bao lâu. Hệ thống làm mới mỗi
+3 giây. Nếu con số này lớn hơn 6 giây và cứ tăng dần, tiến trình giám sát đã dừng và con số
+đang hiển thị là <strong>số cũ</strong>, không phản ánh hiện tại.</p>
+
+<h3>Bốn ô sức khoẻ</h3>
+<table>
+  <tr><th>Ô</th><th>Nghĩa khi hỏng</th></tr>
+  <tr><td>Camera</td><td>Không mở được camera hoặc không có khung hình. Kiểm tra cáp và ống kính.</td></tr>
+  <tr><td>Suy luận</td><td>Mô hình học máy không chạy được. Cần khởi động lại xe.</td></tr>
+  <tr><td>CAN</td><td>Không gửi được lên bus CAN. Còi và đèn cảnh báo sẽ <strong>không kêu</strong>.</td></tr>
+  <tr><td>Hiệu chuẩn</td><td>Chưa lấy đủ mẫu chuẩn. Ngồi thẳng, nhìn về trước.</td></tr>
+</table>
+
+<h2 class="sec" id="kss">4. Thang KSS và PERCLOS</h2>
+<p><strong>PERCLOS</strong> là tỉ lệ phần trăm thời gian mắt nhắm quá 80% trong cửa sổ quan sát
+gần nhất. Đây là chỉ số buồn ngủ được nghiên cứu nhiều nhất và ít bị ảnh hưởng bởi thói quen
+cá nhân hơn tần suất ngáp.</p>
+<p><strong>KSS</strong> (Karolinska Sleepiness Scale) là thang 9 bậc mà hệ thống quy đổi ra từ
+PERCLOS và các dấu hiệu khác.</p>
+
+<div class="kss">
+  <div style="background:#72B6A5">1–3</div>
+  <div style="background:#8FC2B3">4–5</div>
+  <div style="background:#D5C47A">6</div>
+  <div style="background:#E7B969">7–8</div>
+  <div style="background:#D85A4F;color:#fff">9</div>
+</div>
+<table>
+  <tr><th>KSS</th><th>Mô tả</th><th>Hệ thống làm gì</th></tr>
+  <tr><td>1–3</td><td>Tỉnh táo</td><td>Không làm gì</td></tr>
+  <tr><td>4–5</td><td>Bình thường</td><td>Không làm gì</td></tr>
+  <tr><td>6</td><td>Có dấu hiệu buồn ngủ</td><td>Ghi nhận, chưa cảnh báo</td></tr>
+  <tr><td>7–8</td><td>Buồn ngủ, phải gắng thức</td><td><strong>Cảnh báo</strong>: còi + đèn</td></tr>
+  <tr><td>9</td><td>Đang chống lại cơn ngủ</td><td><strong>Cảnh báo liên tục</strong></td></tr>
+</table>
+
+<h2 class="sec" id="canhbao">5. Khi có cảnh báo</h2>
+<div class="card danger">
+<p><strong>Cảnh báo không phải lời nhắc. Nó là thông báo rằng bạn đã mất một phần khả năng lái.</strong></p>
+</div>
+<ol>
+  <li>Bật xi-nhan, chuyển vào làn trong.</li>
+  <li>Tìm điểm dừng an toàn gần nhất — trạm nghỉ, cây xăng, nơi đỗ hợp pháp.</li>
+  <li>Nghỉ tối thiểu 20 phút. Nếu có thể, ngủ ngắn 15–20 phút.</li>
+  <li>Cà phê giúp sau khoảng 20–30 phút, không phải ngay lập tức. Uống rồi ngủ ngắn là hiệu quả nhất.</li>
+</ol>
+<p>Mở cửa sổ, vặn to nhạc hay dội nước lạnh chỉ có tác dụng vài phút và không hồi phục
+khả năng phản xạ.</p>
+
+<h2 class="sec" id="map">6. Bản đồ</h2>
+<p>Bản đồ dùng dữ liệu OpenStreetMap. Ứng dụng thử tải ô qua HTTPS; nếu mất mạng kéo dài,
+nó chuyển sang gói raster offline trong xe nếu gói đó đã được nhà tích hợp cài cho khu vực.
+Không có cả mạng lẫn gói offline thì bản đồ trống — điều này không ảnh hưởng tới giám sát.</p>
+<ul>
+  <li><strong>Vị trí của tôi</strong> — đưa bản đồ về vị trí hiện tại, nếu có định vị.</li>
+  <li><strong>Tải lại</strong> — nạp lại bản đồ sau khi Wi-Fi vừa kết nối lại.</li>
+  <li><strong>Ngày / Đêm</strong> — nút ở góc dưới bên trái của bản đồ, đổi giữa nền sáng và nền tối.</li>
+</ul>
+
+<h2 class="sec" id="tro-ly">7. Trợ lý AI</h2>
+<p>Tab Trợ lý trả lời câu hỏi về hệ thống và biết trạng thái hiện tại của xe khi trả lời.</p>
+<div class="card warn">
+<p><strong>Trợ lý chỉ hoạt động khi có mạng.</strong> Nó gọi tới máy chủ Anthropic qua Wi-Fi.
+Mất mạng thì trợ lý im lặng — nhưng giám sát buồn ngủ vẫn chạy đầy đủ, vì đó là phần chạy
+hoàn toàn trên xe.</p>
+</div>
+<p>Cần một khoá API khai trong <strong>Cài đặt → Trợ lý AI</strong>. Khoá nằm trong bộ nhớ
+riêng của ứng dụng trên xe, không nằm trong mã nguồn và không được gửi đi đâu ngoài
+máy chủ Anthropic.</p>
+<div class="card danger">
+<p><strong>Không dùng trợ lý khi đang lái.</strong> Đọc màn hình khi xe chạy là chính thứ mà hệ
+thống này được tạo ra để chống lại. Hãy dừng xe rồi hỏi.</p>
+</div>
+
+<h2 class="sec" id="nguon">8. Nguồn và tự khởi động</h2>
+<table>
+  <tr><th>Tình huống</th><th>Điều gì xảy ra</th></tr>
+  <tr><td>Bật nguồn xe</td><td>Tiến trình giám sát khởi động cùng hệ thống; ứng dụng này tự mở.</td></tr>
+  <tr><td>Chuyển sang app khác</td><td>Camera và cảnh báo <strong>vẫn chạy</strong>.</td></tr>
+  <tr><td>Đóng hẳn ứng dụng</td><td>Camera và cảnh báo <strong>vẫn chạy</strong>.</td></tr>
+  <tr><td>Tắt nguồn xe</td><td>Toàn bộ dừng lại. Đây là cách duy nhất để dừng giám sát.</td></tr>
+</table>
+<p>Sở dĩ như vậy vì phần giám sát là một dịch vụ hệ thống (<code>dmsd</code>) do tiến trình
+khởi tạo của Android chạy, độc lập với giao diện. Giao diện chỉ đọc kết quả để hiển thị.</p>
+<p>Có thể tắt riêng việc tự mở giao diện trong <strong>Cài đặt → Khởi động</strong>. Việc này
+không ảnh hưởng tới giám sát.</p>
+
+<h2 class="sec" id="suco">9. Xử lý sự cố</h2>
+<table>
+  <tr><th>Hiện tượng</th><th>Nguyên nhân thường gặp</th><th>Cách xử lý</th></tr>
+  <tr><td>Tất cả đều KHÔNG BIẾT</td><td>Tiến trình giám sát chưa lên hoặc đã dừng</td><td>Chờ 60 s sau khi bật xe. Nếu vẫn vậy, tắt nguồn xe rồi bật lại.</td></tr>
+  <tr><td>CarService chưa sẵn sàng</td><td>Hệ thống xe chưa khởi động xong</td><td>Chờ. Thông báo tự biến mất.</td></tr>
+  <tr><td>MẤT QUAN SÁT</td><td>Camera bị che, chói nắng, hoặc quá tối</td><td>Lau ống kính, chỉnh hướng camera, tránh nắng chiếu thẳng.</td></tr>
+  <tr><td>Ô CAN màu đỏ</td><td>Dây CAN lỏng hoặc ESP32-C3 mất nguồn</td><td>Kiểm tra dây. Trong lúc này còi sẽ không kêu dù có buồn ngủ.</td></tr>
+  <tr><td>PERCLOS luôn KHÔNG BIẾT</td><td>Chưa hiệu chuẩn xong</td><td>Ngồi thẳng, nhìn về trước 20 giây.</td></tr>
+  <tr><td>FPS dưới 10</td><td>Máy quá nóng và bị hạ xung</td><td>Kiểm tra tản nhiệt và thông gió cho Raspberry Pi.</td></tr>
+  <tr><td>Bản đồ trống</td><td>Không có Wi-Fi</td><td>Kết nối Wi-Fi rồi bấm Tải lại.</td></tr>
+  <tr><td>Trợ lý báo lỗi</td><td>Thiếu khoá API hoặc mất mạng</td><td>Kiểm tra Cài đặt và Wi-Fi.</td></tr>
+</table>
+
+<h2 class="sec" id="rieng-tu">10. Quyền riêng tư</h2>
+<ul>
+  <li>Khung hình camera được xử lý trong bộ nhớ rồi bỏ đi. Không ghi ra thẻ nhớ.</li>
+  <li>Không có kết nối mạng nào trong đường giám sát. Mạng chỉ dùng cho bản đồ và trợ lý.</li>
+  <li>Nội dung bạn gõ cho trợ lý được gửi tới máy chủ Anthropic. Đừng gõ thông tin cá nhân.</li>
+  <li>Khoá API nằm trong vùng lưu trữ riêng của ứng dụng, các ứng dụng khác không đọc được.</li>
+</ul>
+
+<h2 class="sec" id="gioihan">11. Giới hạn cần biết</h2>
+<div class="card danger">
+<p><strong>Đây là hệ thống hỗ trợ, không phải hệ thống thay thế trách nhiệm của tài xế.</strong>
+Nó có thể bỏ sót cơn buồn ngủ và có thể báo nhầm.</p>
+</div>
+<ul>
+  <li>Kính râm sẫm màu, khẩu trang cao, hoặc mũ che trán làm giảm độ chính xác.</li>
+  <li>Nắng chiếu ngang gây chói và có thể làm mất quan sát tạm thời.</li>
+  <li>Hệ thống đo dấu hiệu buồn ngủ ở mắt, không đo cồn, không đo ma tuý, không đo mất tập trung do điện thoại.</li>
+  <li>Vi ngủ (microsleep) có thể xảy ra trong 1–2 giây, nhanh hơn mọi ngưỡng cảnh báo.</li>
+</ul>
+<p style="color:#7B8E96;margin-top:40px">Vigil DMS · Raspberry Pi 4 · AOSP 15 Automotive · CAN 500 kbit/s</p>
+</main>
+</div>
+</body>
+</html>

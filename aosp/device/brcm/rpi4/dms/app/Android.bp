@@ -15,6 +15,11 @@ android_app {
 
     srcs: ["java/**/*.java"],
     resource_dirs: ["res"],
+
+    // Sổ tay và trang bản đồ Leaflet đóng gói trong APK: sổ tay phải đọc
+    // được lúc mất mạng, và bản đồ chỉ cần mạng cho ô bản đồ chứ không cho
+    // khung trang.
+    asset_dirs: ["assets"],
     platform_apis: true,
     certificate: "platform",
 

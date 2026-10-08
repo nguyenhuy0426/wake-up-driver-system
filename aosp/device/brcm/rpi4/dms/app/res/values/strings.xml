@@ -1,7 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DMS Monitor</string>
+    <string name="product_name">Vigil DMS</string>
+    <string name="product_tagline">Trợ lý lái xe an toàn</string>
 
+    <!-- ===== Điều hướng ===== -->
+    <string name="nav_dashboard">Tổng quan</string>
+    <string name="nav_map">Bản đồ</string>
+    <string name="nav_assistant">Trợ lý</string>
+    <string name="nav_manual">Hướng dẫn</string>
+    <string name="nav_settings">Cài đặt</string>
+
+    <!-- ===== Dashboard (giữ nguyên khoá cũ) ===== -->
     <string name="hdr_state">Trạng thái tài xế</string>
     <string name="hdr_health">Sức khoẻ hệ thống</string>
     <string name="hdr_metrics">Số đo</string>
@@ -30,4 +40,131 @@
     <string name="stale">DỮ LIỆU CŨ</string>
     <string name="never">chưa từng nhận</string>
     <string name="age_seconds">%1$d giây trước</string>
+
+    <string name="daemon_note">Bản production đọc luồng YUV từ camera CSI qua Camera2 NDK. Chỉ bản dmsd --engine fake mới dùng khung hình giả lập để kiểm thử.</string>
+
+    <!-- ===== Get started ===== -->
+    <string name="gs_skip">Bỏ qua</string>
+    <string name="gs_next">Tiếp tục</string>
+    <string name="gs_done">Bắt đầu lái</string>
+    <string name="gs_back">Quay lại</string>
+
+    <string name="gs1_title">Luôn để mắt tới bạn</string>
+    <string name="gs1_body">Camera nhỏ phía trước theo dõi mắt và tư thế đầu để nhận ra khi bạn mệt hoặc buồn ngủ. Hình ảnh được xử lý ngay trong xe, không gửi đi đâu.</string>
+
+    <string name="gs2_title">Nhắc bạn trước khi quá muộn</string>
+    <string name="gs2_body">Khi bạn bắt đầu lim dim, màn hình đổi sang màu đỏ và còi trong xe kêu để nhắc bạn dừng lại nghỉ ngơi.</string>
+
+    <string name="gs3_title">Chạy ngầm, không cần mở app</string>
+    <string name="gs3_body">Việc giám sát chạy độc lập với ứng dụng này. Đóng ứng dụng không làm tắt camera hay cảnh báo.</string>
+
+    <string name="gs4_title">Bản đồ, nhạc và trợ lý</string>
+    <string name="gs4_body">Tìm đường và chỉ đường từng ngã rẽ, nghe nhạc, xem video khi dừng xe. Trợ lý AI cần Internet và một khoá API trong Cài đặt.</string>
+
+    <!-- ===== Bản đồ ===== -->
+    <string name="map_locate">Vị trí của tôi</string>
+    <string name="map_reload">Tải lại</string>
+    <string name="map_offline">Chưa có đường ra Internet. Kết nối Wi-Fi của xe chưa đủ để tải bản đồ.</string>
+    <string name="map_no_webview">Thiết bị không có WebView, không hiển thị được bản đồ.</string>
+    <string name="map_no_fix">Chưa có định vị</string>
+
+    <!-- ===== Trợ lý ===== -->
+    <string name="chat_hint">Hỏi trợ lý bất cứ điều gì…</string>
+    <string name="chat_send">Gửi</string>
+    <string name="chat_stop">Dừng</string>
+    <string name="chat_clear">Xoá hội thoại</string>
+    <string name="chat_need_key">Chưa có khoá API. Mở Cài đặt để nhập khoá trước khi trò chuyện.</string>
+    <string name="chat_offline">Trợ lý cần kết nối mạng. Kiểm tra Wi-Fi rồi thử lại.</string>
+    <string name="chat_welcome">Xin chào! Tôi có thể giải thích cảnh báo, gợi ý chỗ nghỉ, hoặc hướng dẫn bạn dùng hệ thống. Bạn cần gì?</string>
+    <string name="chat_thinking">Đang trả lời…</string>
+    <string name="chat_error">Không gọi được trợ lý: %1$s</string>
+
+    <!-- ===== Cài đặt ===== -->
+    <string name="set_hdr_assistant">Trợ lý AI</string>
+    <string name="set_key_label">Khoá API Anthropic</string>
+    <string name="set_key_hint">sk-ant-…</string>
+    <string name="set_key_note">Khoá chỉ lưu trong xe. Xoá ô này rồi bấm Lưu để gỡ khoá.</string>
+    <string name="set_save">Lưu</string>
+    <string name="set_saved">Đã lưu</string>
+    <string name="set_cleared">Đã xoá khoá</string>
+    <string name="set_key_present">Đã có khoá (%1$s)</string>
+    <string name="set_key_absent">Chưa có khoá</string>
+
+    <string name="set_hdr_startup">Khởi động</string>
+    <string name="set_autostart">Tự mở khi bật nguồn xe</string>
+    <string name="set_autostart_note">Tắt đi thì việc giám sát vẫn chạy ngầm — chỉ màn hình này không tự bật.</string>
+
+    <string name="set_hdr_about">Thông tin</string>
+    <string name="set_replay_intro">Xem lại phần giới thiệu</string>
+    <string name="set_about_body">Vigil 2.0 · Raspberry Pi 4 · Android 15 Automotive</string>
+    <!-- Nhãn bóng chat và nhãn con trỏ tình trạng dmsd trên thanh điều hướng. -->
+    <string name="chat_you">Bạn</string>
+    <string name="daemon_running">Giám sát đang bật</string>
+    <string name="daemon_unknown">Giám sát chưa chạy</string>
+    <string name="set_key_invalid">Khoá không hợp lệ: chỉ được chứa ký tự in được, không khoảng trắng.</string>
+    <!-- ===== Bản đồ: trạng thái tải ===== -->
+    <string name="map_loading">Đang tải bản đồ…</string>
+    <string name="map_load_error">Bản đồ lỗi: %1$s</string>
+    <string name="map_tiles_offline">Khung bản đồ đã sẵn sàng, nhưng không tải được ô bản đồ — cần mạng.</string>
+
+    <!-- ===== Chẩn đoán kết nối ===== -->
+    <string name="set_hdr_diag">Kiểm tra kết nối mạng</string>
+    <string name="set_diag_run">Kiểm tra kết nối</string>
+    <string name="set_diag_running">Đang kiểm tra…</string>
+    <string name="set_diag_note">Kiểm tra Internet, máy chủ bản đồ và trợ lý AI. Khoá API không bao giờ bị ghi ra nhật ký.</string>
+    <string name="awaiting_data">Chưa có dữ liệu</string>
+    <string name="unmeasured">—</string>
+
+    <!-- ===== Giao diện mới: rail, màn hình chính, nhạc, ứng dụng ===== -->
+    <string name="nav_home">Lái xe</string>
+    <string name="nav_driver">Tài xế</string>
+    <string name="nav_apps">Ứng dụng</string>
+    <string name="ring_caption">tỉnh táo</string>
+    <string name="driver_find_rest">Tìm chỗ nghỉ gần đây</string>
+    <string name="driver_open_detail">Xem chi tiết</string>
+    <string name="alert_banner_action">Tìm chỗ nghỉ</string>
+
+    <string name="media_idle_title">Chưa phát nhạc</string>
+    <string name="media_idle_subtitle">Chọn một ứng dụng để bắt đầu</string>
+    <string name="media_no_access">Không đọc được trình phát nhạc</string>
+    <string name="media_play">Phát</string>
+    <string name="media_pause">Tạm dừng</string>
+    <string name="media_next">Bài tiếp</string>
+    <string name="media_prev">Bài trước</string>
+    <string name="media_open_youtube">YouTube</string>
+    <string name="media_open_spotify">Spotify</string>
+    <string name="media_open_music">Nhạc</string>
+
+    <string name="apps_title">Ứng dụng</string>
+    <string name="apps_subtitle">Giải trí, liên lạc và công cụ của xe</string>
+    <string name="apps_all">Tất cả ứng dụng</string>
+    <string name="apps_not_installed">Chưa cài · chạm để cài</string>
+    <string name="apps_need_store">Cần Aurora Store để cài ứng dụng này</string>
+    <string name="apps_launch_failed">Không mở được %1$s</string>
+    <string name="app_spotify">Spotify</string>
+    <string name="app_youtube">YouTube</string>
+    <string name="app_store">Cửa hàng</string>
+    <string name="app_music">Nhạc</string>
+    <string name="app_phone">Điện thoại</string>
+    <string name="app_manual">Hướng dẫn</string>
+    <string name="app_car_settings">Cài đặt xe</string>
+    <string name="app_bluetooth">Bluetooth</string>
+
+    <string name="drv_title">Tài xế</string>
+    <string name="drv_camera">Camera giám sát</string>
+    <string name="drv_eyes_closed">Thời gian nhắm mắt</string>
+    <string name="drv_eyes_closed_note">Tỉ lệ thời gian mắt nhắm trong 30 giây gần nhất. Trên 20% là dấu hiệu mệt mỏi.</string>
+    <string name="drv_learning">Làm quen khuôn mặt</string>
+    <string name="drv_learning_done">Đã xong</string>
+    <string name="drv_learning_running">Đang học…</string>
+    <string name="drv_speed">Tốc độ phân tích</string>
+    <string name="drv_speed_value">%1$s hình/giây</string>
+    <string name="drv_tech">Chi tiết kỹ thuật</string>
+    <string name="drv_tech_hide">Ẩn chi tiết kỹ thuật</string>
+    <string name="drv_cam_waiting">Đang chờ hình ảnh…</string>
+    <string name="drv_cam_live">Trực tiếp</string>
+    <string name="drv_cam_off">Không có hình</string>
+    <string name="set_hdr_connect">Kết nối</string>
+    <string name="set_bluetooth">Bluetooth</string>
+    <string name="set_wifi">Wi-Fi</string>
 </resources>

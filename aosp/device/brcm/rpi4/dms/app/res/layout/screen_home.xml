@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Màn hình chính, bố cục chia đôi kiểu Tesla: cột trái là "chiếc xe" — ở đây
+  là người lái và thứ đang phát — còn bên phải, phần lớn nhất, là bản đồ.
+
+  Thứ tự đọc từ trên xuống là thứ tự ưu tiên an toàn: tình trạng tài xế trước,
+  giải trí sau. Thẻ tài xế giãn theo chiều cao còn lại; thẻ nhạc cao cố định
+  để nút điều khiển không bao giờ trôi khỏi chỗ ngón tay đã quen.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:paddingTop="12dp"
+    android:paddingBottom="12dp"
+    android:paddingEnd="12dp">
+
+    <LinearLayout
+        android:layout_width="@dimen/home_panel"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- ============================ Tài xế ============================ -->
+        <LinearLayout
+            android:id="@+id/driver_card"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:background="@drawable/bg_panel"
+            android:padding="@dimen/card_pad"
+            android:clickable="true"
+            android:focusable="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/driver_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        style="@style/Text.Title"
+                        android:maxLines="2" />
+                    <TextView
+                        android:id="@+id/driver_detail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        style="@style/Text.Body"
+                        android:maxLines="3"
+                        android:ellipsize="end" />
+                </LinearLayout>
+
+                <com.android.car.dmsmonitor.DriverRing
+                    android:id="@+id/driver_ring"
+                    android:layout_width="124dp"
+                    android:layout_height="124dp"
+                    android:layout_marginStart="16dp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/driver_rest"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_button"
+                android:textColor="@color/on_accent"
+                android:textAllCaps="false"
+                android:textSize="17sp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/driver_find_rest"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/chip_camera"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:drawableStart="@drawable/ic_camera"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="@color/text_dim"
+                    android:gravity="center_vertical"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="10dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+                <TextView
+                    android:id="@+id/chip_alarm"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_chip"
+                    android:drawableStart="@drawable/ic_bell"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="@color/text_dim"
+                    android:gravity="center_vertical"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="10dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- ============================= Nhạc ============================= -->
+        <LinearLayout
+            android:id="@+id/media_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:background="@drawable/bg_panel"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="10dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+                <FrameLayout
+                    android:id="@+id/media_art_frame"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:background="@drawable/bg_art"
+                    android:clipToOutline="true">
+                    <ImageView
+                        android:id="@+id/media_art_icon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_music"
+                        android:tint="@color/text_secondary"
+                        android:contentDescription="@null" />
+                    <ImageView
+                        android:id="@+id/media_art"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:contentDescription="@null"
+                        android:visibility="gone" />
+                </FrameLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="14dp"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/media_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:textColor="@color/text_primary"
+                        android:textSize="18sp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:text="@string/media_idle_title" />
+                    <TextView
+                        android:id="@+id/media_subtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="14sp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:text="@string/media_idle_subtitle" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/media_progress"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:layout_marginTop="12dp"
+                android:max="1000"
+                android:progressTint="@color/text_primary"
+                android:progressBackgroundTint="@color/stroke_strong"
+                android:visibility="invisible" />
+
+            <!-- Điều khiển khi có phiên phát nhạc. -->
+            <LinearLayout
+                android:id="@+id/media_controls"
+                android:layout_width="match_parent"
+                android:layout_height="76dp"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:visibility="gone">
+                <ImageButton
+                    android:id="@+id/media_prev"
+                    android:layout_width="76dp"
+                    android:layout_height="76dp"
+                    android:background="@drawable/bg_round_button"
+                    android:src="@drawable/ic_skip_prev"
+                    android:tint="@color/text_primary"
+                    android:scaleType="center"
+                    android:contentDescription="@string/media_prev" />
+                <ImageButton
+                    android:id="@+id/media_play"
+                    android:layout_width="68dp"
+                    android:layout_height="68dp"
+                    android:layout_marginStart="28dp"
+                    android:layout_marginEnd="28dp"
+                    android:src="@drawable/ic_play"
+                    android:tint="@color/bg"
+                    android:scaleType="center"
+                    android:contentDescription="@string/media_play" />
+                <ImageButton
+                    android:id="@+id/media_next"
+                    android:layout_width="76dp"
+                    android:layout_height="76dp"
+                    android:background="@drawable/bg_round_button"
+                    android:src="@drawable/ic_skip_next"
+                    android:tint="@color/text_primary"
+                    android:scaleType="center"
+                    android:contentDescription="@string/media_next" />
+            </LinearLayout>
+
+            <!-- Khi chưa có gì phát: ba lối tắt mở thẳng ứng dụng nghe/xem. -->
+            <LinearLayout
+                android:id="@+id/media_launchers"
+                android:layout_width="match_parent"
+                android:layout_height="76dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+                <TextView
+                    android:id="@+id/media_open_spotify"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:minWidth="0dp"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_button_ghost"
+                    android:textColor="@color/text_primary"
+                    android:gravity="center"
+                    android:fontFamily="sans-serif-medium"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:textSize="15sp"
+                    android:text="@string/media_open_spotify" />
+                <TextView
+                    android:id="@+id/media_open_youtube"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:minWidth="0dp"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_button_ghost"
+                    android:textColor="@color/text_primary"
+                    android:gravity="center"
+                    android:fontFamily="sans-serif-medium"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:textSize="15sp"
+                    android:text="@string/media_open_youtube" />
+                <TextView
+                    android:id="@+id/media_open_music"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:minWidth="0dp"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_button_ghost"
+                    android:textColor="@color/text_primary"
+                    android:gravity="center"
+                    android:fontFamily="sans-serif-medium"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:textSize="15sp"
+                    android:text="@string/media_open_music" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ============================ Bản đồ ============================ -->
+    <FrameLayout
+        android:id="@+id/home_map"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginStart="12dp"
+        android:background="@drawable/bg_panel"
+        android:clipToOutline="true" />
+</LinearLayout>

@@ -56,9 +56,10 @@ hal_client_domain(dmsd, hal_vehicle)
 # private/vehicle_binding_util.te — client VHAL duy nhất có sẵn trong cây.
 
 # --- Camera -------------------------------------------------------------
-# CHƯA DÙNG TỚI: hiện chưa có IFrameSource nào dựa trên NDK camera
-# (native/src/capture/ chỉ có file_source và synthetic_source), nên phần này
-# là dọn đường, chưa được một lần chạy nào xác nhận.
+# CameraFrameSource dùng Camera2 NDK qua cameraserver; các quyền dưới đây là
+# đường Binder và gralloc cần cho AImageReader. Việc có quyền SELinux không
+# chứng minh sensor đang xuất frame — nghiệm thu vẫn phải đọc log dmsd và
+# counter khung hình trên Raspberry Pi.
 allow dmsd cameraserver_service:service_manager find;
 binder_call(dmsd, cameraserver)
 # Callback từ cameraserver về client: cameraserver.te chỉ khai
@@ -67,6 +68,15 @@ binder_call(dmsd, cameraserver)
 binder_call(cameraserver, dmsd)
 # ImageReader/AHardwareBuffer đi qua gralloc.
 hal_client_domain(dmsd, hal_graphics_allocator)
+# Camera2 also queries the virtual-device service in system_server.
+binder_call(dmsd, system_server)
+
+# --- On-device camera preview ------------------------------------------
+# PreviewServer binds only 127.0.0.1:8888 in code. No outbound TCP/DNS grant.
+allow dmsd self:tcp_socket { create bind listen accept read write getattr setopt getopt shutdown };
+allow dmsd node:tcp_socket node_bind;
+allow dmsd port:tcp_socket name_bind;
+unix_socket_connect(dmsd, fwmarkd, netd)
 
 # --- Model và ngưỡng ----------------------------------------------------
 # KHÔNG cần luật đọc /system/etc/dms/models/*: private/domain.te đã có

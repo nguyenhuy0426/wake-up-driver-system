@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Một mục rail: biểu tượng trên, nhãn ngắn dưới. 76dp vuông — đúng vùng
+     chạm tối thiểu của hướng dẫn giao diện xe. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/nav_item"
+    android:layout_height="@dimen/nav_item"
+    android:layout_gravity="center_horizontal"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="4dp"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="@drawable/bg_nav_item"
+    android:focusable="true"
+    android:clickable="true">
+    <ImageView
+        android:id="@+id/nav_icon"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:contentDescription="@null" />
+    <TextView
+        android:id="@+id/nav_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="sans-serif-medium"
+        android:textSize="12sp"
+        android:maxLines="1" />
+</LinearLayout>

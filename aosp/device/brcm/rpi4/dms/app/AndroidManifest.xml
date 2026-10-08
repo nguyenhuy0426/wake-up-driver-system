@@ -9,24 +9,127 @@
      riêng (PropertyHalServiceConfigs.getVendorReadPermission → "not found in
      mVendorHalPropIdToPermissions, default to PERMISSION_VENDOR_EXTENSION"),
      nên nó là thứ mở được DMS_STATUS = 0x21410F00.
+
+     START_ACTIVITIES_FROM_BACKGROUND có protectionLevel
+     signature|privileged|vendorPrivileged|oem|verifier|role
+     (frameworks/base/core/res/AndroidManifest.xml). App này ký bằng khoá
+     platform nên khớp nhánh `signature` — KHÔNG cần vào priv-app và do đó
+     KHÔNG cần tệp privapp-permissions (thiếu tệp đó thì máy từ chối boot).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.android.car.dmsmonitor">
+    package="com.android.car.dmsmonitor"
+    android:versionCode="3"
+    android:versionName="2.0.0">
 
     <uses-permission android:name="android.car.permission.READ_DRIVER_MONITORING_STATES" />
     <uses-permission android:name="android.car.permission.CAR_VENDOR_EXTENSION" />
 
+    <!-- Bản đồ (ô OpenStreetMap) và trợ lý trực tuyến. Việc phát hiện buồn
+         ngủ KHÔNG dùng mạng: dmsd chạy hoàn toàn ngoại tuyến. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Chỉ dùng để hiển thị adapter đang bật và số thiết bị đã ghép đôi;
+         ứng dụng không đọc danh bạ hay địa chỉ thiết bị ra ngoài. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+
+    <!-- Thẻ "đang phát" đọc phiên MediaSession của Spotify/NewPipe/Car Media
+         (MediaSessionManager.getActiveSessions). signature|privileged — app ký
+         khoá platform nên được cấp theo nhánh signature. -->
+    <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL" />
+
+    <!-- Android 11+ giấu các gói khác với app. Tab Ứng dụng cần thấy mọi app có
+         biểu tượng launcher, và cần biết có ai nhận được market:// (Aurora). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
+        </intent>
+        <package android:name="com.spotify.music" />
+        <package android:name="org.schabi.newpipe" />
+        <package android:name="com.aurora.store" />
+    </queries>
+
+    <!-- Tự mở khi bật nguồn xe. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+
+    <!-- Đây là app dành riêng cho head unit, không phải app điện thoại chạy
+         nhờ. required=true để cửa hàng ứng dụng lọc đúng thiết bị thay vì để
+         người dùng cài lên điện thoại rồi thấy một màn hình vô nghĩa. -->
+    <uses-feature
+        android:name="android.hardware.type.automotive"
+        android:required="true" />
+    <!-- Head unit không có hai thứ này; khai required=false để bộ lọc của cửa
+         hàng không loại thiết bị xe ra. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
     <application
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.DeviceDefault">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.Dms"
+        android:usesCleartextTraffic="true">
+
+        <!-- android.car là thư viện chia sẻ của nền tảng, không phải một gói
+             nằm trong APK. Bản dựng hệ thống lấy nó qua libs: trong Android.bp;
+             một bản cài từ cửa hàng thì phải khai ở đây mới liên kết được.
+             required=false: thiếu nó thì app vẫn mở, chỉ mất phần đọc VHAL —
+             xem VhalClient.connect(). -->
+        <uses-library android:name="android.car" android:required="false" />
+
+        <!-- singleTask: BootReceiver, nút "xem lại giới thiệu" và biểu tượng
+             trên màn hình chủ đều trỏ về đây; không tab nào được phép nhân
+             bản thành hai instance đọc song song cùng một property.
+
+             distractionOptimized=true là điều kiện để CarUxRestrictionsManager
+             cho phép activity ở lại trên màn hình khi xe đang chạy. THIẾU nó
+             thì lúc xe lăn bánh hệ thống che app bằng màn hình "không dùng
+             được khi đang lái" — nghĩa là app giám sát tài xế biến mất đúng
+             lúc nó có ích nhất. -->
         <activity
             android:name=".DmsMonitorActivity"
             android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|density|uiMode"
             android:exported="true">
+            <meta-data android:name="distractionOptimized" android:value="true" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Giới thiệu KHÔNG distraction-optimized một cách có chủ ý: đây là
+             màn hình nhiều chữ, đọc lúc xe đứng yên. Hệ thống chặn nó khi xe
+             chạy là hành vi đúng. -->
+        <activity
+            android:name=".GetStartedActivity"
+            android:label="@string/app_name"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|density|uiMode"
+            android:exported="false" />
+
+        <!-- directBootAware: LOCKED_BOOT_COMPLETED tới TRƯỚC khi bộ nhớ
+             credential-encrypted mở khoá, nên công tắc tự khởi động nằm
+             trong bộ nhớ device-protected (xem Prefs). -->
+        <receiver
+            android:name=".BootReceiver"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

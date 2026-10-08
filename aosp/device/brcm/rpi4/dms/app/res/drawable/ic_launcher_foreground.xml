@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Lớp trước của biểu tượng thích ứng. Viewport 108x108 theo chuẩn adaptive
+  icon; nội dung nằm gọn trong ô an toàn 66x66 ở giữa (launcher có quyền cắt
+  tới hình tròn đường kính 72). Khiên = giám sát, dấu kiểm = tài xế còn tỉnh.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="30" android:translateY="30"
+           android:scaleX="2" android:scaleY="2">
+        <path android:fillColor="#FF17C9A0"
+              android:pathData="M12,1L3,5v6c0,5.55 3.84,10.74 9,12c5.16,-1.26 9,-6.45 9,-12V5L12,1zM10.94,15.54L7.4,12l1.41,-1.41l2.12,2.12l4.24,-4.24l1.41,1.41L10.94,15.54z" />
+    </group>
+</vector>
