@@ -1,14 +1,14 @@
 # Driver Monitoring System (DMS)
 
-## Mục tiêu
+## Goal
 
-Hệ thống giám sát tài xế chạy trên **Raspberry Pi 4 + AOSP 15 Automotive**: camera phát hiện buồn ngủ
-(EAR, MAR, PERCLOS, head-pose), daemon native `dmsd` tính toán và mã hoá trạng thái, gửi qua CAN
-500 kbps tới **ESP32-C3** để kích hoạt còi và đèn cảnh báo. Toàn bộ pipeline C++ build và test được
-trên máy host Linux mà không cần RPi4 hay cây AOSP — platform nằm sau interface
-(`IFrameSource`, `ICanSink`, `IInferenceEngine`).
+A driver monitoring system running on a **Raspberry Pi 4 with AOSP 15 Automotive**. A camera detects
+drowsiness (EAR, MAR, PERCLOS, head pose); the native daemon `dmsd` computes and encodes the state and
+sends it over CAN at 500 kbps to an **ESP32-C3**, which drives a buzzer and a warning light. The whole
+C++ pipeline builds and tests on a Linux host without an RPi4 or an AOSP tree, because every platform
+dependency sits behind an interface (`IFrameSource`, `ICanSink`, `IInferenceEngine`).
 
-## Sơ đồ khối
+## Block diagram
 
 ```text
 +-------------+     +----------------------------------+     +-------------+
@@ -16,9 +16,9 @@ trên máy host Linux mà không cần RPi4 hay cây AOSP — platform nằm sau
 | (USB/CSI,   |     |  Camera2 NDK -> IFrameSource     |     |  TWAI RX    |
 |  RGB v1)    |     |  BlazeFace -> mesh FP32          |     |  grace      |
 +-------------+     |  EAR/MAR/PERCLOS/head-pose + FSM |     |  watchdog   |
-                    |  dmsd (system daemon)            |     |  còi + đèn  |
-                    |  VHAL: DRIVER_DROWSINESS_        |     +-------------+
-                    |        ATTENTION_STATE (289411098)|
+                    |  dmsd (system daemon)            |     |  buzzer +   |
+                    |  VHAL: DRIVER_DROWSINESS_        |     |  light      |
+                    |        ATTENTION_STATE (289411098)|    +-------------+
                     |  CAN 500 kbps -> MCP2515 (SPI)   |
                     +----------------------------------+
                                   ^               ^
@@ -29,7 +29,7 @@ trên máy host Linux mà không cần RPi4 hay cây AOSP — platform nằm sau
 
 ## Quickstart (host build + test)
 
-C++ trên host — không cần phần cứng:
+C++ on the host, no hardware needed:
 
 ```bash
 cmake -S native -B build -DCMAKE_BUILD_TYPE=Debug
@@ -45,7 +45,7 @@ pip install -e ".[dev]"
 pytest -v --cov=dms_ml --cov-report=term-missing
 ```
 
-CAN ảo cho integration test trên host:
+Virtual CAN for host integration tests:
 
 ```bash
 sudo modprobe vcan
@@ -53,31 +53,72 @@ sudo ip link add dev vcan0 type vcan
 sudo ip link set up vcan0
 ```
 
-## Trạng thái các phase
+## In-vehicle app (DmsMonitor)
 
-| Phase | Nội dung | Trạng thái |
-|---|---|---|
-| 0 — Scaffold | source tree, CLAUDE.md, README, host build | 🟡 Đang thực hiện (Task 0.1) |
-| 0 — Tài liệu kiến trúc | system-architecture, sequence diagrams, ADR | ⚪ Chưa bắt đầu |
-| 0 — Project skill | `.claude/skills/aosp-rpi4-car` | ⚪ Chưa bắt đầu |
-| 1 — ML pipeline | dataset manifest, eye-state, yawn, export INT8, notebook Kaggle P100 | ⚪ Chưa bắt đầu |
-| 2 — Native pipeline C++ | core types, crop, TFLite wrapper, EAR/MAR, PERCLOS, FSM, CAN encode, vcan0 test | ⚪ Chưa bắt đầu |
-| 3 — Tích hợp AOSP | kernel CAN/Kleaf, overlay DT, Android.bp, init .rc, sepolicy, VHAL, flash | ⚪ Chưa bắt đầu |
-| 4 — Firmware ESP32-C3 | TWAI RX, watchdog grace, cảnh báo, hardware-in-the-loop | ⚪ Chưa bắt đầu |
-| 5 — Đo đạc và đóng gói | benchmark độ trễ, soak test nhiệt, vá plan gốc | ⚪ Chưa bắt đầu |
+`DmsMonitor` (`aosp/device/brcm/rpi4/dms/app`) is the head-unit app. It is written for everyday users:
+plain wording, with technical detail folded away.
+
+- **Home screen:** a driver card (alertness ring, camera and buzzer status chips), a now-playing card,
+  and a large map with place search and turn-by-turn directions.
+- **Driver tab:** live camera preview, alertness ring, PERCLOS bar, and a collapsible technical panel.
+  Values that are not fresh are shown as unknown, never as zero.
+- **Drowsiness alert:** a red banner with a "find a rest stop" shortcut appears on every tab.
+- **Apps tab:** launcher grid with shortcuts to music, video, phone, messages and settings.
+- **Assistant tab:** chat assistant (requires an API key set in Settings).
+- **Settings tab:** Bluetooth and Wi-Fi shortcuts, autostart, connection checks, and a replayable intro.
+- **Map:** Leaflet with Esri tiles, Photon place search and OSRM routing; none needs an API key, but all
+  need Internet access. The Pi has no GPS yet, so navigation runs in **simulation mode**; long-press the
+  map to set the vehicle position.
+- **Media:** the now-playing card controls any app that publishes a media session. Install **NewPipe** for
+  YouTube and **Aurora Store** for Spotify. The official YouTube app does not run because AOSP has no Google
+  Play Services (it exits with `ConnectionResult=9`). In Aurora, choose *Spoof manager -> Pixel 9a* and sign
+  in as Anonymous; otherwise Google answers "App not supported" for an automotive device.
+
+Tests:
+
+```bash
+node --test aosp/device/brcm/rpi4/dms/app/tests/nav.test.js   # navigation logic
+aosp/device/brcm/rpi4/dms/app/tests/run-java-tests.sh         # DriverStatus
+```
+
+## Audio
+
+The audio HAL (`device/brcm/rpi4/audio/primary/PrimaryMixer.cpp`) selects the output from the property
+`persist.vendor.audio.device`: `jack`, `hdmi0`, `hdmi1` or `dac`. This build uses **`hdmi1`** (the second
+HDMI port, `vc4-hdmi-1`) because the speakers are built into the touchscreen. It can be changed live on the
+Pi without rebuilding:
+
+```bash
+adb shell setprop persist.vendor.audio.device hdmi1
+adb shell stop vendor.audio-rpi; adb shell start vendor.audio-rpi
+adb shell cat /proc/asound/card2/pcm0p/sub0/status   # RUNNING while audio plays
+```
+
+The image default is set in `device/brcm/rpi4/vendor.prop`.
+
+## Wiring
+
+Pin tables for RPi4 <-> MCP2515 <-> ESP32-C3, the buzzer, the light, power and cooling:
+[`docs/hardware/wiring.md`](docs/hardware/wiring.md).
 
 ## Limitations
 
-- **v1 là RGB-only, không hoạt động trong tối** — BOM không có camera NoIR lẫn đèn 850 nm; MRL Eye
-  là dataset ảnh IR nên chỉ dùng làm dataset phụ (domain gap), không phải nguồn chính.
-- **SELinux đang permissive** — board boot với `androidboot.selinux=permissive`; policy thật chỉ
-  được hoàn thiện ở Phase 3, chưa đạt mức enforcing của sản phẩm thương mại.
-- **`dmsd` chạy ở system partition thay vì vendor** nên chưa đúng chuẩn sản phẩm thương mại —
-  quyết định có chủ đích (QĐ-1): vendor process dùng vndbinder không với tới được `cameraserver`
-  và `libcamera2ndk` không `vendor_available`. Chuẩn đúng sẽ là vendor + EVS, bị lùi lại.
+- **v1 is RGB-only and does not work in the dark** - the BOM has neither a NoIR camera nor 850 nm
+  illumination; the MRL Eye dataset is IR imagery, so it is only a secondary dataset (domain gap).
+- **SELinux is permissive** - the board boots with `androidboot.selinux=permissive`; the real policy is
+  not yet at the enforcing level of a commercial product.
+- **`dmsd` runs on the system partition instead of vendor**, so it is not yet to commercial-product
+  standard - a deliberate decision (QD-1): vendor processes use vndbinder and cannot reach `cameraserver`,
+  and `libcamera2ndk` is not `vendor_available`. The correct end state is vendor + EVS, postponed.
+- **No `can0` on the bench setup yet** - the MCP2515 does not answer on SPI (`didn't enter in conf mode`,
+  error -110). This is a wiring or power fault, not software; the "Buzzer not connected" chip shows until
+  it is fixed.
+- **No GPS**, so navigation is simulated. The Pi reaches ~84 C without a heatsink and fan.
+- **`dmsd` must keep ~15 fps** - do not run continuous map animation (it was measured dropping to 4-5 fps).
 
-## Tài liệu
+## Documentation
 
-- Plan thực thi: `docs/superpowers/plans/2026-08-31-dms-implementation.md`
-- Handoff ngữ cảnh (đọc trước khi làm việc): `docs/superpowers/handoff/2026-08-31-dms-context-handoff.md`
-- Bản kế hoạch thiết kế gốc: `DMS_Project_Plan.md`
+- Hardware wiring: `docs/hardware/wiring.md`
+- Execution plan: `docs/superpowers/plans/2026-08-31-dms-implementation.md`
+- Context handoff (read before working): `docs/superpowers/handoff/2026-08-31-dms-context-handoff.md`
+- Original design plan: `DMS_Project_Plan.md`
