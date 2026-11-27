@@ -8,6 +8,32 @@ sends it over CAN at 500 kbps to an **ESP32-C3**, which drives a buzzer and a wa
 C++ pipeline builds and tests on a Linux host without an RPi4 or an AOSP tree, because every platform
 dependency sits behind an interface (`IFrameSource`, `ICanSink`, `IInferenceEngine`).
 
+## Highlights
+
+- **Android Automotive integration:** the native C++17 daemon `dmsd` runs as a system service in AOSP 15
+  (`aosp_rpi4_car`) with its own `Android.bp` module, init `.rc` file and SELinux policy, and publishes the
+  standard VHAL property `DRIVER_DROWSINESS_ATTENTION_STATE`.
+- **Kernel and board bring-up:** CAN support added to the Raspberry Pi 4 kernel build (Kleaf defconfig fragment
+  with `CONFIG_CAN*` and `CONFIG_CAN_MCP251X`) and the `mcp2515-can0` device-tree overlay.
+  [ADR-0004](docs/architecture/adr/0004-mcp2515-module-8mhz-tja1050.md) records a silent fault: declaring
+  16 MHz for an 8 MHz MCP2515 module halves the bus to 250 kbps while `can0` still reports UP.
+- **CAN protocol:** 8-byte frame on extended ID `0x18FFD010` protected by CRC-8 (SAE J1850); SocketCAN sender on
+  the Pi; ESP32-C3 TWAI receiver that filters in hardware, validates each frame and uses a watchdog grace timer
+  before it sounds the alarm.
+- **Testable without hardware:** camera, CAN and inference sit behind `IFrameSource`, `ICanSink` and
+  `IInferenceEngine`, so the whole pipeline builds and runs on a Linux host, with `vcan0` for CAN tests.
+
+## Verification status (checked 2026-11-27)
+
+| Check | Result |
+|---|---|
+| Host C++ tests (`ctest`, GoogleTest) | 223 tests: 220 passed, 3 skipped (they need a `vcan0` interface), 0 failed |
+| ESP32-C3 firmware logic (`make -C firmware/esp32c3/test run`, on host) | 128 checks, 0 failures |
+| CAN between the Pi and the ESP32-C3 on real hardware | Not yet: the bench MCP2515 does not answer on SPI (see Limitations) |
+| End-to-end latency and frame rate on the Pi | Not formally benchmarked yet |
+
+Author: Nguyen Nhat Huy (personal project, 08/2026 - 10/2026).
+
 ## Block diagram
 
 ```text
