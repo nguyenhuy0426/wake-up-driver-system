@@ -145,6 +145,4 @@ Pin tables for RPi4 <-> MCP2515 <-> ESP32-C3, the buzzer, the light, power and c
 ## Documentation
 
 - Hardware wiring: `docs/hardware/wiring.md`
-- Execution plan: `docs/superpowers/plans/2026-08-31-dms-implementation.md`
-- Context handoff (read before working): `docs/superpowers/handoff/2026-08-31-dms-context-handoff.md`
 - Original design plan: `DMS_Project_Plan.md`

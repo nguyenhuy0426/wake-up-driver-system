@@ -16,7 +16,7 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.coverage.report]
-# Mốc 80% trong CLAUDE.md phải là cổng chặn, không phải con số để ngắm.
+# Mốc 80% phải là cổng chặn, không phải con số để ngắm.
 fail_under = 80
 show_missing = true
 exclude_also = ["if TYPE_CHECKING:"]

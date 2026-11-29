@@ -1,7 +1,6 @@
 # DMS — Kiến trúc hệ thống
 
 **Dự án:** Driver Monitoring System trên Raspberry Pi 4 + AOSP 15 Automotive (`aosp_rpi4_car-bp1a-userdebug`)
-**Nguồn sự thật:** `docs/superpowers/handoff/2026-08-31-dms-context-handoff.md` (mục 2, 3, 4) — KHÔNG suy diễn lại.
 
 ---
 
