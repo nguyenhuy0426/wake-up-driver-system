@@ -37,6 +37,11 @@ class TfliteEngine : public IInferenceEngine {
   // ở trên chỉ đọc output_tensor(0) nên nó lặng lẽ bỏ mất điểm tin cậy.
   bool InvokeMulti(const float* in, size_t in_len, const OutputTensor* outs,
                    size_t n_outs) override;
+  // Float element counts of input tensor 0 and output tensor 0, known after
+  // a successful Load() (0 before). Lets tools size buffers from the model
+  // instead of guessing (native/tools/bench_engine.cpp).
+  size_t input_elems() const { return in_elems_; }
+  size_t output_elems() const { return out_elems_; }
  private:
   // Huỷ interpreter rồi mới tới delegate, và đưa object về trạng thái chưa load.
   void Release();
