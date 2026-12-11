@@ -37,6 +37,34 @@ TEST(ModelThresholds, MissingKeyIsInvalidAndNeverFallsBackToHalf) {
   EXPECT_NE(t.yawn, 0.5f);
 }
 
+TEST(ModelThresholds, KeyMissingInsideOneSectionDoesNotBorrowTheNextSection) {
+  // The search used to start at "eye_state" and run to the end of the file,
+  // so a missing eye_state key silently picked up yawn's 0.14.
+  const std::string j = R"({
+    "eye_state": { "fp32_test": {"threshold": 0.242} },
+    "yawn": { "int8_threshold_from_val": 0.14 }
+  })";
+  EXPECT_FALSE(dms::ParseModelThresholds(j).valid);
+}
+
+TEST(ModelThresholds, NonObjectHeadDoesNotBorrowTheNextObject) {
+  const std::string j = R"({
+    "eye_state": 0.3,
+    "yawn": { "int8_threshold_from_val": 0.14 }
+  })";
+  EXPECT_FALSE(dms::ParseModelThresholds(j).valid);
+}
+
+TEST(ModelThresholds, BracesInsideStringsDoNotEndTheSection) {
+  const std::string j = R"({
+    "eye_state": { "note": "range {0,1} }", "int8_threshold_from_val": 0.25 },
+    "yawn": { "int8_threshold_from_val": 0.14 }
+  })";
+  const dms::ModelThresholds t = dms::ParseModelThresholds(j);
+  ASSERT_TRUE(t.valid);
+  EXPECT_NEAR(t.eye_state, 0.25f, 1e-6);
+}
+
 TEST(ModelThresholds, RejectsThresholdOutsideTheProbabilityRange) {
   const std::string j = R"({
     "eye_state": { "int8_threshold_from_val": 1.7 },
