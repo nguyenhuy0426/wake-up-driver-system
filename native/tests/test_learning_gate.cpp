@@ -111,12 +111,13 @@ TEST(LearningGate, WrongBaselineDeadlockRecoversAfterTheFreezeBound) {
   ASSERT_TRUE(r.p.Start());
   ASSERT_EQ(r.RunFor(20), dms::DriverState::kOk) << "hiệu chuẩn ở mức 0.325";
 
-  // EAR mắt mở thật tụt xuống 0.23 (đổi tư thế): dưới ngưỡng 0.26 mọi khung.
-  r.mesh.SetOutput(MeshWithEar(0.23f));
+  // EAR mắt mở thật tụt xuống 0.19 (đổi tư thế): dưới ngưỡng
+  // 0.325 x kClosedEarRatio = 0.211 ở mọi khung.
+  r.mesh.SetOutput(MeshWithEar(0.19f));
   EXPECT_EQ(r.RunFor(30), dms::DriverState::kCritical)
       << "cơn báo động ngắn: DMS-02 vẫn khoá baseline như cũ";
 
-  // Hết hạn đóng băng -> bỏ hiệu chuẩn -> FAULT -> học lại ở 0.23. PERCLOS
+  // Hết hạn đóng băng -> bỏ hiệu chuẩn -> FAULT -> học lại ở 0.19. PERCLOS
   // cũ chấm theo baseline đã bỏ cũng phải bị xoá, nếu không nó kéo hệ thống
   // vào CRITICAL ngay sau khi học lại và khoá chết lặp lại.
   EXPECT_EQ(r.RunFor(60), dms::DriverState::kOk);

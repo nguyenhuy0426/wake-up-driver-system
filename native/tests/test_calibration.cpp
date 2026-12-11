@@ -21,11 +21,24 @@ TEST(Calibrator, BaselineTracksHighPercentileNotMean) {
   EXPECT_NEAR(c.OpenBaseline(), 0.32f, 0.02f);
 }
 
-TEST(Calibrator, P80ThresholdIsEightyPercentOfOpenBaseline) {
+TEST(Calibrator, ClosedThresholdIsClosedRatioOfOpenBaseline) {
   dms::Calibrator c(10'000'000, 100);
   for (int i = 0; i < 300; ++i) c.Feed(0.30f, /*learning_allowed=*/true, i * 33'000);
   ASSERT_TRUE(c.IsReady());
-  EXPECT_NEAR(c.P80Threshold(), 0.30f * 0.8f, 1e-3);
+  EXPECT_NEAR(c.P80Threshold(), 0.30f * dms::Calibrator::kClosedEarRatio, 1e-3);
+}
+
+// Regression from real RPi4 camera frames (tools/eval, 147 labelled frames,
+// one driver, two sessions). With threshold = 0.8 x baseline, open eyes that
+// look down at the dashboard (EAR 0.218 against a 0.288 baseline) counted as
+// CLOSED: 17 of 141 open frames, which drove PERCLOS to CRITICAL with the
+// eyes open. Closed eyes on the same session peaked at 0.164.
+TEST(Calibrator, DownwardGlanceIsNotAClosedEye) {
+  dms::Calibrator c(10'000'000, 100);
+  for (int i = 0; i < 300; ++i) c.Feed(0.288f, /*learning_allowed=*/true, i * 33'000);
+  ASSERT_TRUE(c.IsReady());
+  EXPECT_GT(0.218f, c.P80Threshold()) << "open eye looking down must stay open";
+  EXPECT_LT(0.164f, c.P80Threshold()) << "a real closed eye must still count as closed";
 }
 
 TEST(Calibrator, AdaptsToDriverWithNaturallyNarrowEyes) {

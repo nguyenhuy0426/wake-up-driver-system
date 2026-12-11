@@ -25,6 +25,13 @@ class Calibrator {
   // đầu tiên phải làm hệ thống KHÔNG hiệu chuẩn được, chứ không phải chốt
   // baseline vào mức mắt nhắm.
   static constexpr float kMinPlausibleOpenEar = 0.10f;
+  // An eye counts as CLOSED below kClosedEarRatio x open baseline. PERCLOS-P80
+  // means the lid covers >= 80% of the eye; 0.8 x baseline (the old value)
+  // flagged an eye that is only ~20% closed, so a glance down at the
+  // dashboard read as a closure. Measured on real RPi4 frames (tools/eval):
+  // closed eyes sit at <= 0.57 x baseline, open eyes looking down at
+  // >= 0.72 x baseline; 0.65 is the middle of that error-free band.
+  static constexpr float kClosedEarRatio = 0.65f;
   static constexpr int64_t kDefaultStaleUs = 2'000'000;
   static constexpr int64_t kDefaultMaxFreezeUs = 60'000'000;
 
@@ -42,7 +49,7 @@ class Calibrator {
 
   bool IsReady() const { return ready_; }
   float OpenBaseline() const;      // phân vị 85 của EAR mắt mở đã chốt
-  float P80Threshold() const { return OpenBaseline() * 0.8f; }
+  float P80Threshold() const { return OpenBaseline() * kClosedEarRatio; }
   void Reset();
 
  private:
