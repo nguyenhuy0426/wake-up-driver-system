@@ -2,6 +2,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -70,6 +71,12 @@ class Pipeline {
   void SetVhalSink(IVhalSink* sink) { vhal_ = VhalPublisher(sink); }
   void SetPreviewServer(std::unique_ptr<PreviewServer> s) { preview_server_ = std::move(s); }
 
+  // Called once per Tick with the measured signals and the FSM decision.
+  // Used by host evaluation tools (native/tools/eval) to log per-frame
+  // EAR/MAR/pose without parsing CAN frames. Optional; empty by default.
+  using Observer = std::function<void(const Frame&, const Signals&, DriverState)>;
+  void SetObserver(Observer obs) { observer_ = std::move(obs); }
+
   bool Start();
   bool Tick();   // false khi nguồn khung cạn
   void Stop();
@@ -92,6 +99,7 @@ class Pipeline {
 
   VhalPublisher vhal_{nullptr};
   std::unique_ptr<PreviewServer> preview_server_;
+  Observer observer_;
   Calibrator calib_;
   Perclos perclos_;
   DrowsinessFsm fsm_;

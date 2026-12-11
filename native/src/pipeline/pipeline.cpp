@@ -219,6 +219,7 @@ bool Pipeline::Tick() {
   if (preview_server_) {
     preview_server_->UpdateFrame(f, face_, has_face_, stats_.state, s);
   }
+  if (observer_) observer_(f, s, stats_.state);
   return true;
 }
 
