@@ -103,9 +103,12 @@ def test_exports_to_onnx_without_extra_preprocessing_ops():
                       input_names=["input"], output_names=["logits"], dynamo=False)
     onnx = pytest.importorskip("onnx")
     model = onnx.load_from_string(buf.getvalue())
-    # Không có op mới ở đầu graph -> onnx2tf không có gì lạ để dịch sai.
-    assert model.graph.node[0].op_type == "Conv", \
-        f"op đầu graph phải là Conv, nhận {model.graph.node[0].op_type}"
+    onnx.checker.check_model(model)
+    # Identity của trọng số có thể đứng trước Conv; chỉ xét đường đầu vào ảnh.
+    input_ops = [node.op_type for node in model.graph.node
+                 if model.graph.input[0].name in node.input]
+    assert input_ops == ["Conv"], \
+        f"đầu vào ảnh phải đi thẳng vào Conv, nhận {input_ops}"
 
 
 # --- Chọn backbone: PTQ INT8 là ràng buộc thiết kế, không phải bước hậu kỳ ---
