@@ -23,14 +23,20 @@ dependency sits behind an interface (`IFrameSource`, `ICanSink`, `IInferenceEngi
 - **Testable without hardware:** camera, CAN and inference sit behind `IFrameSource`, `ICanSink` and
   `IInferenceEngine`, so the whole pipeline builds and runs on a Linux host, with `vcan0` for CAN tests.
 
-## Verification status (checked 2026-11-27)
+## Verification status (checked 2026-12-11)
 
 | Check | Result |
 |---|---|
-| Host C++ tests (`ctest`, GoogleTest) | 223 tests: 220 passed, 3 skipped (they need a `vcan0` interface), 0 failed |
+| Host C++ tests (`ctest`, GoogleTest, built with ASan + UBSan, `-Wall -Wextra -Wpedantic`) | 227 tests: 224 passed, 3 skipped (they need a `vcan0` interface), 0 failed |
 | ESP32-C3 firmware logic (`make -C firmware/esp32c3/test run`, on host) | 128 checks, 0 failures |
+| ML package (`pytest`, branch coverage gate 80%) | 98 passed, coverage 95% |
+| Real pipeline + real models on a PC ([host evaluation](docs/evaluation/host-model-eval.md)) | 147 RPi4 camera frames: face and mesh 100%, 0 false closures, 0 missed closures; 30,000-frame soak with flat memory |
 | CAN between the Pi and the ESP32-C3 on real hardware | Not yet: the bench MCP2515 does not answer on SPI (see Limitations) |
 | End-to-end latency and frame rate on the Pi | Not formally benchmarked yet |
+
+The host evaluation found that the old closed-eye threshold (0.8 x open-eye EAR) counted a glance
+down at the dashboard as a closure on 12% of open-eye frames; it is now 0.65 x baseline with a
+regression test. See [docs/evaluation/host-model-eval.md](docs/evaluation/host-model-eval.md).
 
 Author: Nguyen Nhat Huy (personal project, 08/2026 - 10/2026).
 
@@ -144,5 +150,6 @@ Pin tables for RPi4 <-> MCP2515 <-> ESP32-C3, the buzzer, the light, power and c
 
 ## Documentation
 
+- Host model evaluation (real pipeline + LiteRT, no Pi): `docs/evaluation/host-model-eval.md`
 - Hardware wiring: `docs/hardware/wiring.md`
 - Original design plan: `DMS_Project_Plan.md`
