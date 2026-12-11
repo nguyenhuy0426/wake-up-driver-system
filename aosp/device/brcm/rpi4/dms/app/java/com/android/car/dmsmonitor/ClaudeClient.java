@@ -59,15 +59,34 @@ final class ClaudeClient {
     }
 
     private final Handler mMain = new Handler(Looper.getMainLooper());
-    private final AtomicBoolean mCancelled = new AtomicBoolean(false);
     private Thread mWorker;
+    /** The request in flight. Each request owns its cancel flag and socket. */
+    private volatile Request mCurrent;
+
+    /**
+     * One request's lifetime. A shared flag let a new send() reset the flag
+     * of a request that was still streaming, so its late deltas landed in
+     * the next conversation; and cancel() never closed the socket, so a
+     * blocked read held the worker until the 90 s read timeout.
+     */
+    private static final class Request {
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        volatile HttpURLConnection conn;
+    }
 
     boolean isBusy() {
         return mWorker != null && mWorker.isAlive();
     }
 
     void cancel() {
-        mCancelled.set(true);
+        final Request r = mCurrent;
+        if (r != null) {
+            r.cancelled.set(true);
+            final HttpURLConnection c = r.conn;
+            // disconnect() closes the socket and unblocks the reader; it may
+            // touch the network, so never call it on the main thread.
+            if (c != null) new Thread(c::disconnect, "claude-cancel").start();
+        }
         final Thread t = mWorker;
         if (t != null) t.interrupt();
     }
@@ -91,8 +110,10 @@ final class ClaudeClient {
             return;
         }
 
-        mCancelled.set(false);
-        mWorker = new Thread(() -> runRequest(apiKey, body, cb), "claude-stream");
+        cancel();   // at most one request in flight
+        final Request req = new Request();
+        mCurrent = req;
+        mWorker = new Thread(() -> runRequest(req, apiKey, body, cb), "claude-stream");
         mWorker.start();
     }
 
@@ -117,10 +138,12 @@ final class ClaudeClient {
 
     // -------------------------------------------------------------- Luồng nền
 
-    private void runRequest(String apiKey, String body, Callback cb) {
+    private void runRequest(Request req, String apiKey, String body, Callback cb) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpsURLConnection) new URL(ENDPOINT).openConnection();
+            req.conn = conn;
+            if (req.cancelled.get()) return;
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
@@ -136,18 +159,18 @@ final class ClaudeClient {
 
             final int code = conn.getResponseCode();
             if (code != 200) {
-                post(cb, readError(conn, code));
+                post(req, cb, readError(conn, code));
                 return;
             }
-            streamBody(conn.getInputStream(), cb);
+            streamBody(req, conn.getInputStream(), cb);
         } catch (IOException e) {
             // Không log e.getMessage() kèm header — nhưng exception của
             // HttpsURLConnection không mang khoá, nên chỉ log kiểu lỗi.
             Log.w(TAG, "request failed: " + e.getClass().getSimpleName());
-            if (!mCancelled.get()) post(cb, "NETWORK");
+            post(req, cb, "NETWORK");
         } catch (RuntimeException e) {
             Log.e(TAG, "unexpected failure", e);
-            if (!mCancelled.get()) post(cb, "NETWORK");
+            post(req, cb, "NETWORK");
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -173,22 +196,22 @@ final class ClaudeClient {
         return "HTTP " + code + (detail != null ? ": " + detail : "");
     }
 
-    private void streamBody(InputStream in, Callback cb) throws IOException {
+    private void streamBody(Request req, InputStream in, Callback cb) throws IOException {
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                if (mCancelled.get()) return;
+                if (req.cancelled.get()) return;
                 if (!line.startsWith("data:")) continue;
                 final String payload = line.substring(5).trim();
                 if (payload.isEmpty()) continue;
-                handleEvent(payload, cb);
+                handleEvent(req, payload, cb);
             }
         }
-        if (!mCancelled.get()) mMain.post(cb::onDone);
+        deliver(req, cb::onDone);
     }
 
-    private void handleEvent(String payload, Callback cb) {
+    private void handleEvent(Request req, String payload, Callback cb) {
         try {
             final JSONObject event = new JSONObject(payload);
             final String type = event.optString("type", "");
@@ -196,13 +219,13 @@ final class ClaudeClient {
                 final JSONObject delta = event.optJSONObject("delta");
                 if (delta != null && "text_delta".equals(delta.optString("type"))) {
                     final String text = delta.optString("text", "");
-                    if (!text.isEmpty()) mMain.post(() -> cb.onDelta(text));
+                    if (!text.isEmpty()) deliver(req, () -> cb.onDelta(text));
                 }
             } else if ("error".equals(type)) {
                 final JSONObject err = event.optJSONObject("error");
                 final String msg = err != null
                         ? err.optString("message", "stream error") : "stream error";
-                post(cb, msg);
+                post(req, cb, msg);
             }
         } catch (JSONException e) {
             // Một sự kiện méo không phải lý do để bỏ cả câu trả lời.
@@ -210,7 +233,14 @@ final class ClaudeClient {
         }
     }
 
-    private void post(Callback cb, String message) {
-        mMain.post(() -> cb.onError(message));
+    private void post(Request req, Callback cb, String message) {
+        deliver(req, () -> cb.onError(message));
+    }
+
+    /** Runs on the main thread unless the request was cancelled meanwhile. */
+    private void deliver(Request req, Runnable r) {
+        mMain.post(() -> {
+            if (!req.cancelled.get()) r.run();
+        });
     }
 }
