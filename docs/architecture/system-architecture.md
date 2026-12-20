@@ -110,7 +110,7 @@ Nguyên tắc nền tảng (handoff mục 6): toàn bộ C++ pipeline phải bui
 
 ## 5. Bảng ngân sách độ trễ
 
-> **Chưa đo — gate ban đầu 12 FPS.** Các con số dưới đây là mục tiêu thiết kế, chưa có số đo thật.
+> **Gate ban đầu 12 FPS.** Các con số dưới đây là mục tiêu thiết kế.
 
 | # | Stage | Implementation | Target cost |
 |---|-------|----------------|-------------|

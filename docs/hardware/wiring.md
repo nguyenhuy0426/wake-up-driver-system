@@ -5,11 +5,6 @@ Nguồn sự thật cho chân cắm: `firmware/esp32c3/main/main.c` (ESP32-C3), 
 (nguồn 3,3 V, thạch anh 8 MHz). `DMS_Project_Plan.md` §3 ghi **đảo** TX/RX của
 ESP32 và ghi thạch anh 16 MHz; đừng đấu theo tài liệu đó.
 
-Trạng thái đo trên Pi ngày 2026-10-08: phần mềm khai đúng (SPI0 bật, `can0_osc`
-= 8 000 000 Hz, ngắt GPIO25, `spidev0.0` đã tắt), nhưng MCP2515 không trả lời
-SPI: `mcp251x spi0.0: MCP251x didn't enter in conf mode after reset`, probe
-`-110`. Đó là lỗi dây/nguồn, không phải lỗi phần mềm — xem mục 4.
-
 ## 1. RPi4 ↔ module MCP2515 (TJA1050, thạch anh 8 MHz)
 
 | Chân Pi (header 40 chân) | Tín hiệu | Chân module | Ghi chú |

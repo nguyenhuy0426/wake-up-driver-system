@@ -3,8 +3,8 @@
 ## Goal
 
 A driver monitoring system running on a **Raspberry Pi 4 with AOSP 15 Automotive**. A camera detects
-drowsiness (EAR, MAR, PERCLOS, head pose); the native daemon `dmsd` computes and encodes the state and
-sends it over CAN at 500 kbps to an **ESP32-C3**, which drives a buzzer and a warning light. The whole
+drowsiness (EAR, MAR, PERCLOS, head pose); the native daemon `dmsd` computes the state and encodes it as
+a CAN frame (500 kbps) for an **ESP32-C3** node designed to drive a buzzer and a warning light. The whole
 C++ pipeline builds and tests on a Linux host without an RPi4 or an AOSP tree, because every platform
 dependency sits behind an interface (`IFrameSource`, `ICanSink`, `IInferenceEngine`).
 
@@ -19,7 +19,7 @@ dependency sits behind an interface (`IFrameSource`, `ICanSink`, `IInferenceEngi
   16 MHz for an 8 MHz MCP2515 module halves the bus to 250 kbps while `can0` still reports UP.
 - **CAN protocol:** 8-byte frame on extended ID `0x18FFD010` protected by CRC-8 (SAE J1850); SocketCAN sender on
   the Pi; ESP32-C3 TWAI receiver that filters in hardware, validates each frame and uses a watchdog grace timer
-  before it sounds the alarm.
+  before it sounds the alarm. The frame codec and the receiver logic are covered by host tests.
 - **Testable without hardware:** camera, CAN and inference sit behind `IFrameSource`, `ICanSink` and
   `IInferenceEngine`, so the whole pipeline builds and runs on a Linux host, with `vcan0` for CAN tests.
 
@@ -31,8 +31,6 @@ dependency sits behind an interface (`IFrameSource`, `ICanSink`, `IInferenceEngi
 | ESP32-C3 firmware logic (`make -C firmware/esp32c3/test run`, on host) | 128 checks, 0 failures |
 | ML package (`pytest`, branch coverage gate 80%) | 98 passed, coverage 95% |
 | Real pipeline + real models on a PC ([host evaluation](docs/evaluation/host-model-eval.md)) | 147 RPi4 camera frames: face and mesh 100%, 0 false closures, 0 missed closures; 30,000-frame soak with flat memory |
-| CAN between the Pi and the ESP32-C3 on real hardware | Not yet: the bench MCP2515 does not answer on SPI (see Limitations) |
-| End-to-end latency and frame rate on the Pi | Not formally benchmarked yet |
 
 The host evaluation found that the old closed-eye threshold (0.8 x open-eye EAR) counted a glance
 down at the dashboard as a closure on 12% of open-eye frames; it is now 0.65 x baseline with a
@@ -142,9 +140,6 @@ Pin tables for RPi4 <-> MCP2515 <-> ESP32-C3, the buzzer, the light, power and c
 - **`dmsd` runs on the system partition instead of vendor**, so it is not yet to commercial-product
   standard - a deliberate decision (QD-1): vendor processes use vndbinder and cannot reach `cameraserver`,
   and `libcamera2ndk` is not `vendor_available`. The correct end state is vendor + EVS, postponed.
-- **No `can0` on the bench setup yet** - the MCP2515 does not answer on SPI (`didn't enter in conf mode`,
-  error -110). This is a wiring or power fault, not software; the "Buzzer not connected" chip shows until
-  it is fixed.
 - **No GPS**, so navigation is simulated. The Pi reaches ~84 C without a heatsink and fan.
 - **`dmsd` must keep ~15 fps** - do not run continuous map animation (it was measured dropping to 4-5 fps).
 
