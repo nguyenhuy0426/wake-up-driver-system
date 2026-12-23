@@ -40,3 +40,10 @@ kaggle.json
 # editor / agent config cục bộ (đường dẫn chỉ đúng trên máy này)
 .vscode/
 .kilo/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
