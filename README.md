@@ -36,7 +36,21 @@ The host evaluation found that the old closed-eye threshold (0.8 x open-eye EAR)
 down at the dashboard as a closure on 12% of open-eye frames; it is now 0.65 x baseline with a
 regression test. See [docs/evaluation/host-model-eval.md](docs/evaluation/host-model-eval.md).
 
-Author: Nguyen Nhat Huy (personal project, 08/2026 - 10/2026).
+Author: Nguyen Nhat Huy (personal project, 08/2026 - 12/2026).
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `native/` | The C++17 pipeline: capture, preprocessing, inference, features, state machine, CAN and VHAL sinks, with GoogleTest suites in `native/tests` |
+| `native/models/` | Metrics and SHA-256 sums of the TFLite models; the model files themselves are not in Git |
+| `aosp/device/brcm/rpi4/dms/` | `dmsd` module for AOSP: `Android.bp`, `dmsd.rc`, SELinux policy, VHAL override and the DmsMonitor app |
+| `aosp/kernel/`, `aosp/device/*.fragment` | Kernel configuration, `config.txt` and product-package fragments |
+| `aosp/scripts/` | Scripts that apply these files to an AOSP tree and build the kernel |
+| `firmware/esp32c3/` | ESP-IDF firmware of the alarm node, with host tests |
+| `ml/` | Python package for datasets, training, evaluation and INT8 export, plus a Kaggle notebook |
+| `tools/` | CAN monitor, benchmark and evaluation scripts |
+| `docs/` | Architecture, decision records, wiring and evaluation (partly in Vietnamese) |
 
 ## Block diagram
 
@@ -82,6 +96,52 @@ sudo modprobe vcan
 sudo ip link add dev vcan0 type vcan
 sudo ip link set up vcan0
 ```
+
+## Build for the Raspberry Pi 4 and the ESP32-C3
+
+The AOSP tree is outside this repository. These scripts copy the module and the configuration into it and can be run
+again after each `repo sync`:
+
+```bash
+export AOSP=/path/to/aosp/source
+aosp/scripts/apply-dms-module.sh                                             # dmsd module, app, product packages
+aosp/scripts/apply-config-txt.sh "$AOSP/device/brcm/rpi4/boot/config.txt"    # SPI and MCP2515 overlay
+aosp/scripts/build-kernel.sh                                                 # kernel with CAN; set the K path inside first
+```
+
+Then build the `aosp_rpi4_car` product as usual. Soong needs far more memory than the native build: plan for about
+32 GB of RAM plus swap.
+
+Firmware of the alarm node (ESP-IDF):
+
+```bash
+make -C firmware/esp32c3/test run          # host tests, no board needed
+cd firmware/esp32c3
+idf.py set-target esp32c3
+idf.py build
+idf.py -p /dev/ttyACM0 flash monitor       # check the port first
+```
+
+## CAN message
+
+| Field | Value |
+|---|---|
+| Bit rate | 500 kbit/s |
+| Identifier | `0x18FFD010` (29-bit) |
+| Length | 8 bytes, protected by CRC-8 SAE J1850 |
+| Definition | `native/include/dms/can_codec.h` on the Pi, `firmware/esp32c3/main/dms_codec.h` on the node |
+
+| Byte | Content |
+|---|---|
+| 0 | Driver state: 0 calibrating, 1 OK, 2 attention, 3 warning, 4 critical, 255 fault |
+| 1 | PERCLOS in percent, 0–100 |
+| 2 | Frames per second × 4 |
+| 3 | Sequence counter, wraps at 255 |
+| 4 | Flags: bit 0 yawn, bit 1 head down, bit 2 gaze off, bit 3 calibrated |
+| 5, 6 | Pitch and yaw in degrees, signed |
+| 7 | CRC-8 over the 4 identifier bytes and bytes 0–6 |
+
+`tools/can_monitor.py` prints decoded frames from a CAN interface.
 
 ## In-vehicle app (DmsMonitor)
 
@@ -146,5 +206,16 @@ Pin tables for RPi4 <-> MCP2515 <-> ESP32-C3, the buzzer, the light, power and c
 ## Documentation
 
 - Host model evaluation (real pipeline + LiteRT, no Pi): `docs/evaluation/host-model-eval.md`
+- Architecture: `docs/architecture/system-architecture.md`, `docs/architecture/sequence-diagrams.md`
+- Decision records: `docs/architecture/adr/`
 - Hardware wiring: `docs/hardware/wiring.md`
-- Original design plan: `DMS_Project_Plan.md`
+- Original design plan: `DMS_Project_Plan.md` (some values changed later; the ADRs and the wiring guide take precedence)
+
+## Data and privacy
+
+Camera frames are processed on the Pi. No recordings, camera frames, datasets or model binaries are stored in this
+repository. The assistant tab and the map use Internet services. The assistant's API key is entered in the app's settings and is never part of the source.
+
+## License
+
+[Apache License 2.0](LICENSE).

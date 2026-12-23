@@ -65,12 +65,12 @@ relay, không nối trực tiếp.
    giữa CANH và CANL (đã tắt nguồn) ≈ 60 Ω.
 2. Khởi động lại Pi, rồi:
    ```bash
-   adb -s 10.42.0.193:5555 shell 'dmesg | grep -i mcp251x'
+   adb -s <pi-address>:5555 shell 'dmesg | grep -i mcp251x'
    ```
    Đúng là: `mcp251x spi0.0 can0: MCP2515 successfully initialized.`
    Vẫn `didn't enter in conf mode` → kiểm lại SI/SO, CS (chân 24) và nguồn 3,3 V.
 3. ```bash
-   adb -s 10.42.0.193:5555 shell ip -details link show can0
+   adb -s <pi-address>:5555 shell ip -details link show can0
    ```
    Đúng là: `state UP`, `bitrate 500000`, `ERROR-ACTIVE`.
 4. Trên app: thẻ tài xế hiện chip **"Còi sẵn sàng"** (bit CAN của DMS_STATUS).
